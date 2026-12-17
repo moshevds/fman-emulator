@@ -8,6 +8,7 @@ An *address space* is any object with `read(address, n) -> bytes` and
   and `dma_write(address, data)`;
 * the FMan-local bus reached by unit 12: `read32(address)` / `write32(address, value)`.
 """
+import collections
 import struct
 
 
@@ -48,6 +49,42 @@ class Memory:
     def w32(self, a, v): self.write(a, struct.pack(">I", v & 0xFFFFFFFF))
 
 
+class SparseMemory(Memory):
+    """Memory of which only the pages written so far take host memory; the rest reads as zeros.
+
+    For large external RAM (the emulated DDR): a flat bytearray of every model's 64 MiB kept test
+    suites at gigabytes of resident memory."""
+
+    PAGE = 4096
+
+    def __init__(self, size, base=0, name="memory"):
+        self.base, self.size, self.name = base, size, name
+        self.pages = {}
+
+    def read(self, address, n):
+        offset = self._at(address, n)
+        out = bytearray()
+        while n:
+            page, within = divmod(offset, self.PAGE)
+            take = min(n, self.PAGE - within)
+            data = self.pages.get(page)
+            out += data[within:within + take] if data is not None else bytes(take)
+            offset, n = offset + take, n - take
+        return bytes(out)
+
+    def write(self, address, data):
+        offset = self._at(address, len(data))
+        data, done = memoryview(bytes(data)), 0
+        while done < len(data):
+            page, within = divmod(offset + done, self.PAGE)
+            take = min(len(data) - done, self.PAGE - within)
+            store = self.pages.get(page)
+            if store is None:
+                store = self.pages[page] = bytearray(self.PAGE)
+            store[within:within + take] = data[done:done + take]
+            done += take
+
+
 class Window:
     """Binding of a contextual address register (r26, r28 or r29) for one task.
 
@@ -55,11 +92,16 @@ class Window:
     reading the register as a scalar gives `scalar` (default: `base`).  On the
     board the frame window and parameter page live in MURAM, so the usual
     binding is `Window(cpu.muram, address)`.
+
+    `origin` is where the hardware put the window (BMI dispatch, the parser's end); controller moves
+    of r28 keep it.  Multi-byte accesses align (base - origin + displacement) to their width and add
+    it to the origin (core Cpu._mem).
     """
 
-    def __init__(self, space, base=0, scalar=None):
+    def __init__(self, space, base=0, scalar=None, origin=None):
         self.space, self.base = space, base
         self.scalar = base if scalar is None else scalar
+        self.origin = base if origin is None else origin
 
 
 class ExternalBus:
@@ -79,14 +121,14 @@ class ExternalBus:
     def __init__(self, read_span=None):
         self.regions = []
         self.read_span = read_span
-        self.log = []                      # ("r"/"w", address, length) of every bus access
+        self.log = collections.deque(maxlen=4096)   # ("r"/"w", address, length) of the latest bus accesses
 
     def map(self, base, size, device):
         self.regions.append((base, size, device))
         return device
 
     def add_ram(self, base, size, name="ram"):
-        return self.map(base, size, Memory(size, 0, name))
+        return self.map(base, size, SparseMemory(size, 0, name))
 
     def _find(self, address, n):
         for base, size, device in self.regions:

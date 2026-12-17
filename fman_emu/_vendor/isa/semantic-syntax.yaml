@@ -2,10 +2,7 @@ schema_version: 1
 name: semantic
 description: Canonical semantic assembly forms. Encoding-specific mnemonics remain in encodings.yaml and the former
   short display names remain compatibility data; neither is part of this frontend.
-deprecated_mnemonics:
-  bfi32:
-    replacement: bfins32
-    message: bfi32 is deprecated; use bfins32 destination, source, rotate, high_trim, low_bound
+deprecated_mnemonics: {}
 decorators:
 - name: discard
   kind: behavior
@@ -109,17 +106,6 @@ forms:
   - right_15_11
   decorators:
   - increment
-- id: HYP-0193-d440-copy-low00
-  mnemonic: mov32
-  operands:
-  - destination_10_6
-  - source_20_16
-  decorators:
-  - name: encoding
-    value: d4a
-  - name: raw15_11
-    field: unused_15_11
-    format: integer
 - id: HYP-0193-d440-copy-low02
   mnemonic: mov32
   operands:
@@ -889,17 +875,40 @@ forms:
   decorators:
   - discard
   - publish
+- id: HYP-0126-ee40-xnori16
+  mnemonic: xnori16
+  operands:
+  - operand_20_16
+  - immediate_u16
+- id: HYP-0126-ee60-xnori16-publish
+  mnemonic: xnori16
+  operands:
+  - operand_20_16
+  - immediate_u16
+  decorators:
+  - publish
 - id: HYP-0140-f56-andni
-  mnemonic: andni8
+  mnemonic: andnlane8
   operands:
   - destination
   - source
+  - field: lane
+    kind: immediate
   - immediate
   decorators:
   - publish
-  - name: raw10_8
-    field: raw_10_8
-    format: integer
+- id: HYP-0140-f56-andni-bit10
+  mnemonic: andnlane8
+  operands:
+  - destination
+  - source
+  - field: lane
+    kind: immediate
+  - immediate
+  decorators:
+  - publish
+  - name: encoding
+    value: bit10
 - id: HYP-0200-f54-andnlane
   mnemonic: andnlane8
   operands:
@@ -1016,12 +1025,6 @@ forms:
   - name: raw15_11
     field: auxiliary_register_field
     format: integer
-- id: HYP-0193-dc40-sub1
-  mnemonic: sub1
-  operands:
-  - destination_10_6
-  - left_20_16
-  - right_15_11
 - id: HYP-0139-e44-subhi
   mnemonic: subhi16
   operands:
@@ -1089,20 +1092,8 @@ forms:
   operands:
   - destination
   - immediate
-- id: HYP-0164-d2df-const00400000-r1-exact
-  mnemonic: li32
-  operands:
-  - literal: r1
-  - literal: '0x00400000'
-- id: HYP-0173-d9ff-test-r2
-  mnemonic: test32
-  operands:
-  - literal: r2
-  decorators:
-  - discard
-  - publish
 - id: HYP-0039-eba-tstimmi
-  mnemonic: testi16
+  mnemonic: li16
   operands:
   - immediate_u16
   decorators:
@@ -1222,290 +1213,19 @@ forms:
     kind: immediate
   decorators:
   - publish
-- id: HYP-0240-control86-low1b
-  mnemonic: xorrol3
+- id: HYP-0256-f5c-low300
+  mnemonic: ornlane8
   operands:
   - destination
   - source
-  - auxiliary
-- id: HYP-0256-f5c-low300
-  mnemonic: li32ones
-  operands:
-  - destination
-  decorators:
-  - name: raw20_16
-    field: raw_20_16
-    format: integer
+  - field: lane
+    kind: immediate
+  - immediate
 - id: HYP-0193-db5f-clz
   mnemonic: clz32
   operands:
   - destination_10_6
   - source_15_11
-- id: HYP-0202-fa7-bfi1-s24-d8
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 24
-  - literal: 8
-  - literal: 1
-- id: HYP-0202-fa1-bfi1-s8-d14
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 8
-  - literal: 14
-  - literal: 1
-- id: HYP-0202-f80-bfi12-s0-d20
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 20
-  - literal: 12
-- id: HYP-0202-fa0-bfi16-s8-d0
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 8
-  - literal: 0
-  - literal: 16
-- id: HYP-0202-f8c-bfi20-s0-d0
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 0
-  - literal: 20
-- id: HYP-0202-f88-bfi8-s0-d16
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 16
-  - literal: 8
-- id: HYP-0202-f84-bfi8-s0-d20
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 20
-  - literal: 8
-- id: HYP-0202-f80-bfi8-s0-d24
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 24
-  - literal: 8
-- id: HYP-0202-fa0-bfi8-s24-d8
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 24
-  - literal: 8
-  - literal: 8
-- id: HYP-0202-f83-bfi9-s0-d20
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 20
-  - literal: 9
-- id: HYP-0202-f80-bfii3-s1-d29
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: immediate5
-    kind: immediate
-  - literal: -1
-  - literal: 29
-  - literal: 3
-- id: HYP-0202-f80-bfii8-shl4-d24
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: immediate5
-    kind: immediate
-  - literal: 4
-  - literal: 24
-  - literal: 8
-- id: HYP-0202-f83-bfii9-shl4-d20
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: immediate5
-    kind: immediate
-  - literal: 4
-  - literal: 20
-  - literal: 9
-- id: HYP-0185-fb-s7-041
-  mnemonic: bclr32
-  operands:
-  - destination
-  - literal: 0
-- id: HYP-0183-fb-s6-043
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 1
-  - literal: 1
-- id: HYP-0185-fb-s5-045
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 2
-  - literal: 1
-- id: HYP-0183-fb-s4-047
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 3
-  - literal: 1
-- id: HYP-0183-fb-s3-049
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 4
-  - literal: 1
-- id: HYP-0183-fb-s2-04b
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 5
-  - literal: 1
-- id: HYP-0183-fb-s1-08d
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 6
-  - literal: 1
-- id: HYP-0183-fb-s0-0cf
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: bit_value
-    kind: immediate
-  - literal: 0
-  - literal: 7
-  - literal: 1
-- id: HYP-0183-fb-s0-108
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 4
-  - literal: 4
-- id: HYP-0183-fb-s4-700
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 4
-  - literal: 0
-  - literal: 4
-- id: HYP-0183-fb-s0-008
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 4
-  - literal: 4
-  - literal: 4
-- id: HYP-0183-fb-s1-084
-  mnemonic: bfi32
-  operands:
-  - destination
-  - source
-  - literal: 0
-  - literal: 2
-  - literal: 5
-- id: HYP-0145-fb18-setlo8
-  mnemonic: bfi32
-  operands:
-  - field: destination
-    kind: register
-  - field: immediate5
-    kind: immediate
-  - literal: 1
-  - literal: 0
-  - literal: 8
-- id: HYP-0145-fb1e-insert2
-  mnemonic: bfi32
-  operands:
-  - destination_operand_15_11
-  - source_operand_20_16
-  - literal: 16
-  - literal: 0
-  - literal: 2
-- id: HYP-0144-fb1d-insert3
-  mnemonic: bfi32
-  operands:
-  - destination_operand_15_11
-  - source_operand_20_16
-  - literal: 16
-  - literal: 0
-  - literal: 3
-- id: HYP-0145-fb18-insert6
-  mnemonic: bfi32
-  operands:
-  - destination_operand_15_11
-  - source_operand_20_16
-  - literal: 18
-  - literal: 2
-  - literal: 6
-- id: HYP-0144-fb18-wrap10
-  mnemonic: bfi32
-  operands:
-  - destination_operand_15_11
-  - source_operand_20_16
-  - literal: 14
-  - literal: 30
-  - literal: 10
-- id: HYP-0170-c8cb-merge8
-  mnemonic: merge8
-  operands:
-  - destination
-  - high24_source
-  - low8_source
 - id: HYP-0748-c8cb-merge32
   mnemonic: merge32
   operands:
@@ -1575,7 +1295,7 @@ forms:
   decorators:
   - reverse
 - id: HYP-0274-task-info-set-low14
-  mnemonic: task.info.set_low14
+  mnemonic: task.info.set_context.alt
   operands:
   - source
   - auxiliary
@@ -2068,7 +1788,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0337-db00-clz4-low8-discard
-  mnemonic: clz4.low8
+  mnemonic: clz128.low8
   operands:
   - source
   decorators:
@@ -2080,7 +1800,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0338-db00-clz4-low16-discard
-  mnemonic: clz4.low16
+  mnemonic: clz128.low16
   operands:
   - source
   decorators:
@@ -2092,7 +1812,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0339-db00-clz4-high16-discard
-  mnemonic: clz4.high16
+  mnemonic: clz128.high8
   operands:
   - source
   decorators:
@@ -2104,7 +1824,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0340-db00-clz4-discard
-  mnemonic: clz4
+  mnemonic: clz128
   operands:
   - source
   decorators:
@@ -2275,7 +1995,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0357-df00-clznot4-discard
-  mnemonic: clznot4
+  mnemonic: clznot128
   operands:
   - source
   decorators:
@@ -2364,7 +2084,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0380-db40-clz4-low16
-  mnemonic: clz4.low16
+  mnemonic: clz128.low16
   operands:
   - destination
   - source
@@ -2373,7 +2093,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0381-db60-clz4-low8-publish
-  mnemonic: clz4.low8
+  mnemonic: clz128.low8
   operands:
   - destination
   - source
@@ -2383,7 +2103,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0382-db60-clz4-high16-publish
-  mnemonic: clz4.high16
+  mnemonic: clz128.high8
   operands:
   - destination
   - source
@@ -2393,7 +2113,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0383-db60-clz4-publish
-  mnemonic: clz4
+  mnemonic: clz128
   operands:
   - destination
   - source
@@ -2505,7 +2225,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0398-df40-clznot4
-  mnemonic: clznot4
+  mnemonic: clznot128
   operands:
   - destination
   - source
@@ -2514,7 +2234,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0399-df60-clznot4-publish
-  mnemonic: clznot4
+  mnemonic: clznot128
   operands:
   - destination
   - source
@@ -2568,13 +2288,31 @@ forms:
   - immediate_u16
   decorators:
   - publish
+- id: HYP-0106-eb7
+  mnemonic: li16
+  operands:
+  - operand_20_16
+  - immediate_u16
+  decorators:
+  - publish
+- id: HYP-0201-f64-xnorlane8
+  mnemonic: xnorlane8
+  operands:
+  - destination
+  - source
+  - field: lane
+    kind: immediate
+  - immediate
 - id: HYP-0411-f660-xnor-lane3-fc
   mnemonic: xnorlane8
   operands:
   - destination
   - source
-  - literal: 3
-  - literal: 252
+  - field: lane
+    kind: immediate
+  - immediate
+  decorators:
+  - publish
 - id: HYP-0412-axis-d8200008
   mnemonic: add32
   operands:
@@ -2764,7 +2502,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0437-axis-db200005
-  mnemonic: clz4.low8
+  mnemonic: clz128.low8
   operands:
   - source
   decorators:
@@ -2777,7 +2515,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0438-axis-db20000d
-  mnemonic: clz4.low16
+  mnemonic: clz128.low16
   operands:
   - source
   decorators:
@@ -2790,7 +2528,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0439-axis-db200021
-  mnemonic: clz4.high16
+  mnemonic: clz128.high8
   operands:
   - source
   decorators:
@@ -2803,7 +2541,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0440-axis-db20003d
-  mnemonic: clz4
+  mnemonic: clz128
   operands:
   - source
   decorators:
@@ -2829,7 +2567,7 @@ forms:
     field: auxiliary_10_6
     format: integer
 - id: HYP-0442-axis-db400021
-  mnemonic: clz4.high16
+  mnemonic: clz128.high8
   operands:
   - destination
   - source
@@ -2838,7 +2576,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0443-axis-db40003d
-  mnemonic: clz4
+  mnemonic: clz128
   operands:
   - destination
   - source
@@ -3203,7 +2941,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0514-df20-clznot4-discard-publish
-  mnemonic: clznot4
+  mnemonic: clznot128
   operands:
   - source
   decorators:
@@ -3920,7 +3658,7 @@ forms:
   - name: encoding
     value: low39
 - id: HYP-0740-db400005-clz4-low8
-  mnemonic: clz4.low8
+  mnemonic: clz128.low8
   operands:
   - destination
   - source
@@ -3929,7 +3667,7 @@ forms:
     field: unused_20_16
     format: integer
 - id: HYP-0741-db60000d-clz4-low16-publish
-  mnemonic: clz4.low16
+  mnemonic: clz128.low16
   operands:
   - destination
   - source

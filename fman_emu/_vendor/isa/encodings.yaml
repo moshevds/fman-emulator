@@ -22,7 +22,7 @@ instructions:
       width: 24
     signed: false
 - id: HYP-0033
-  mnemonic: fill.ff?
+  mnemonic: fill.ff
   candidate_kind: hardware-confirmed-executable-successor-compatible-fill
   confidence: confirmed
   profiles:
@@ -378,6 +378,52 @@ instructions:
   operands:
   - name: operand_20_16
     kind: raw
+    field:
+      lsb: 16
+      width: 5
+    signed: false
+  - name: immediate_u16
+    kind: immediate
+    field:
+      lsb: 0
+      width: 16
+    signed: false
+- id: HYP-0126-ee40-xnori16
+  mnemonic: xnori16.ee4
+  candidate_kind: hardware-confirmed-xnor-immediate-16
+  confidence: confirmed
+  profiles:
+  - ls1046a-fman
+  mask: 0xffe00000
+  value: 0xee400000
+  length_bits: 32
+  precedence: 205
+  operands:
+  - name: operand_20_16
+    kind: register
+    field:
+      lsb: 16
+      width: 5
+    signed: false
+  - name: immediate_u16
+    kind: immediate
+    field:
+      lsb: 0
+      width: 16
+    signed: false
+- id: HYP-0126-ee60-xnori16-publish
+  mnemonic: xnori16.ee6
+  candidate_kind: hardware-confirmed-xnor-immediate-16-and-publish
+  confidence: confirmed
+  profiles:
+  - ls1046a-fman
+  mask: 0xffe00000
+  value: 0xee600000
+  length_bits: 32
+  precedence: 215
+  operands:
+  - name: operand_20_16
+    kind: register
     field:
       lsb: 16
       width: 5
@@ -773,7 +819,7 @@ instructions:
       width: 5
     signed: false
 - id: HYP-0105
-  mnemonic: lea14.c1?
+  mnemonic: lea16.lo.c1
   candidate_kind: hardware-confirmed-scoped-relative-code-coordinate-constructor
   confidence: confirmed
   profiles:
@@ -803,28 +849,6 @@ instructions:
     scale: 1
     signed: false
     modulus: 16384
-- id: HYP-0067
-  mnemonic: pcrel16.c1link?
-  candidate_kind: hardware-confirmed-scoped-explicit-code-coordinate
-  confidence: confirmed
-  mask: 0xffe00000
-  value: 0xc1000000
-  length_bits: 32
-  precedence: 40
-  operands:
-  - name: operand_20_16
-    kind: raw
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: continuation_word
-    kind: pc_relative
-    field:
-      lsb: 0
-      width: 16
-    scale: 1
-    signed: true
 - id: HYP-0106-eb6
   mnemonic: li16.ebc?
   candidate_kind: hardware-confirmed-zero-extended-immediate-load
@@ -849,8 +873,8 @@ instructions:
       width: 16
     signed: false
 - id: HYP-0106-eb7
-  mnemonic: imm14.eb7?
-  candidate_kind: hardware-confirmed-scoped-absolute-code-coordinate-constructor
+  mnemonic: li16.ebe
+  candidate_kind: hardware-confirmed-load-immediate-16-and-publish
   confidence: confirmed
   profiles:
   - ls1046a-fman
@@ -860,22 +884,16 @@ instructions:
   precedence: 250
   operands:
   - name: operand_20_16
-    kind: raw
+    kind: register
     field:
       lsb: 16
       width: 5
     signed: false
-  - name: raw_15_14
-    kind: raw
-    field:
-      lsb: 14
-      width: 2
-    signed: false
-  - name: coordinate_word
+  - name: immediate_u16
     kind: immediate
     field:
       lsb: 0
-      width: 14
+      width: 16
     signed: false
 - id: HYP-0068
   mnemonic: imm16.eblink?
@@ -1622,8 +1640,8 @@ instructions:
       width: 5
     signed: false
 - id: HYP-0191-unit4-f7-write32
-  mnemonic: frame.error_rspid.set
-  candidate_kind: hardware-confirmed-current-frame-error-rspid-state-write
+  mnemonic: frame.icad_spid.set
+  candidate_kind: hardware-confirmed-current-frame-icad-storage-profile-select-write
   confidence: confirmed
   profiles:
   - ls1046a-fman
@@ -1662,8 +1680,8 @@ instructions:
       width: 5
     signed: false
 - id: HYP-0191-unit4-f7-read32
-  mnemonic: frame.error_rspid.read
-  candidate_kind: hardware-confirmed-current-frame-error-rspid-state-read
+  mnemonic: frame.icad_spid.read
+  candidate_kind: hardware-confirmed-current-frame-icad-storage-profile-select-read
   confidence: confirmed
   profiles:
   - ls1046a-fman
@@ -2170,8 +2188,8 @@ instructions:
   precedence: 290
   operands: []
 - id: HYP-0274-task-info-set-low14
-  mnemonic: task.info.set_low14
-  candidate_kind: hardware-confirmed-task-info-low-fourteen-bit-replacement
+  mnemonic: task.info.set_context.alt
+  candidate_kind: hardware-confirmed-task-info-masked-context-replacement-alt
   confidence: confirmed
   profiles:
   - ls1046a-fman
@@ -2699,35 +2717,6 @@ instructions:
     field:
       lsb: 0
       width: 6
-    signed: false
-- id: HYP-0170-c8cb-merge8
-  mnemonic: merge8
-  candidate_kind: hardware-confirmed-low8-high24-merge
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe0003f
-  value: 0xcb000000
-  length_bits: 32
-  precedence: 260
-  operands:
-  - name: destination
-    kind: register
-    field:
-      lsb: 6
-      width: 5
-    signed: false
-  - name: high24_source
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-  - name: low8_source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
     signed: false
 - id: HYP-0748-c8cb-merge32
   mnemonic: merge32
@@ -4263,7 +4252,7 @@ instructions:
     scale: 1
     signed: true
 - id: HYP-0012
-  mnemonic: pcrel24.c2pos?
+  mnemonic: pcrel24.c2pos
   candidate_kind: hardware-confirmed-scoped-code-coordinate-producer
   confidence: confirmed
   mask: 0xffff0000
@@ -4279,7 +4268,7 @@ instructions:
     scale: 1
     signed: false
 - id: HYP-0013
-  mnemonic: coord24.c2neg?
+  mnemonic: pcrel24.c2neg
   candidate_kind: hardware-supported-negative-code-coordinate-materialization
   confidence: confirmed
   mask: 0xffff0000
@@ -6250,35 +6239,6 @@ instructions:
       width: 16
     scale: 1
     signed: false
-- id: HYP-0115
-  mnemonic: framewin.fb?
-  candidate_kind: hardware-supported-scoped-frame-window-address-setup
-  confidence: confirmed
-  mask: 0xffe001ff
-  value: 0xfb000000
-  length_bits: 32
-  precedence: 230
-  profiles:
-  - ls1046a-fman
-  operands:
-  - name: source_operand_20_16
-    kind: raw
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: address_operand_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-  - name: byte_selector_10_9
-    kind: raw
-    field:
-      lsb: 9
-      width: 2
-    signed: false
 - id: HYP-0117
   mnemonic: memd.read.s0
   candidate_kind: hardware-confirmed-doubleword-memory-read
@@ -6403,35 +6363,6 @@ instructions:
       lsb: 25
       width: 2
     signed: false
-  - name: value_operand_20_16
-    kind: raw
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: address_operand_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-  - name: offset_10_0
-    kind: raw
-    field:
-      lsb: 0
-      width: 11
-    signed: true
-- id: HYP-0139-mem-write-subop8
-  mnemonic: memw.write.s8?
-  candidate_kind: neutral-extended-word-memory-write-format
-  confidence: superseded
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe00000
-  value: 0x15000000
-  length_bits: 32
-  precedence: 1
-  operands:
   - name: value_operand_20_16
     kind: raw
     field:
@@ -6632,7 +6563,7 @@ instructions:
     field:
       lsb: 0
       width: 11
-    signed: false
+    signed: true
 - id: HYP-0188-csum-accum-mode56
   mnemonic: csum.accum.fixed
   candidate_kind: hardware-confirmed-mode56-fixed-length-copy-and-checksum
@@ -6661,7 +6592,7 @@ instructions:
     field:
       lsb: 0
       width: 11
-    signed: false
+    signed: true
 - id: HYP-0280-csum-crc32-accum
   mnemonic: csum.crc32.accum
   candidate_kind: hardware-confirmed-internet-checksum-and-crc32-range-submit
@@ -7267,7 +7198,7 @@ instructions:
     field:
       lsb: 0
       width: 11
-    signed: false
+    signed: true
 - id: HYP-0163-csum-result-78
   mnemonic: csum.result
   candidate_kind: hardware-confirmed-internet-checksum-result-transfer
@@ -7685,50 +7616,6 @@ instructions:
       lsb: 11
       width: 5
     signed: false
-- id: HYP-0164-d2df-const00400000-r1-exact
-  mnemonic: const00400000.d2df.r1?
-  candidate_kind: hardware-confirmed-exact-special-value-operation
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffffffff
-  value: 0xd2dfb07e
-  length_bits: 32
-  precedence: 260
-  operands: []
-- id: HYP-0164-dddf-not-r10-exact
-  mnemonic: not32.dddf.r10?
-  candidate_kind: hardware-confirmed-exact-bitwise-not
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffffffff
-  value: 0xdddf52b8
-  length_bits: 32
-  precedence: 260
-  operands: []
-- id: HYP-0164-dddf-not-r9-exact
-  mnemonic: not32.dddf.r9?
-  candidate_kind: hardware-confirmed-exact-bitwise-not
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffffffff
-  value: 0xdddf4a78
-  length_bits: 32
-  precedence: 260
-  operands: []
-- id: HYP-0164-db5f-clz-r7-r1-exact
-  mnemonic: clz32.db5f.r7.r1?
-  candidate_kind: hardware-confirmed-exact-count-leading-zeros
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffffffff
-  value: 0xdb5f387d
-  length_bits: 32
-  precedence: 260
-  operands: []
 - id: HYP-0165-d2c-bseti
   mnemonic: bset32i.d2c?
   candidate_kind: hardware-confirmed-register-bit-set-immediate
@@ -8195,17 +8082,6 @@ instructions:
       lsb: 0
       width: 6
     signed: false
-- id: HYP-0173-d9ff-test-r2
-  mnemonic: test32.d9ff.r2?
-  candidate_kind: hardware-confirmed-exact-nonstoring-zero-test
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffffffff
-  value: 0xd9ff10b8
-  length_bits: 32
-  precedence: 270
-  operands: []
 - id: HYP-0139-d8db-special
   mnemonic: alu.d8db.special?
   candidate_kind: decoder-fallback-unlisted-d8db-subforms
@@ -8404,305 +8280,6 @@ instructions:
       lsb: 1
       width: 5
     signed: false
-- id: HYP-0202-f80-bfi12-s0-d20
-  mnemonic: bfi12.s0.d20.f80?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf8000528
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f80-bfi8-s0-d24
-  mnemonic: bfi8.s0.d24.f80?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf8000630
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f80-bfii8-shl4-d24
-  mnemonic: bfii8.shl4.d24.f80?
-  candidate_kind: hardware-confirmed-encoded-immediate-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf8000731
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: immediate5
-    kind: immediate
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f80-bfii3-s1-d29
-  mnemonic: bfii3.s1.d29.f80?
-  candidate_kind: hardware-confirmed-encoded-immediate-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf800073b
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: immediate5
-    kind: immediate
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f83-bfi9-s0-d20
-  mnemonic: bfi9.s0.d20.f83?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf8600528
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f83-bfii9-shl4-d20
-  mnemonic: bfii9.shl4.d20.f83?
-  candidate_kind: hardware-confirmed-encoded-immediate-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf8600629
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: immediate5
-    kind: immediate
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f84-bfi8-s0-d20
-  mnemonic: bfi8.s0.d20.f84?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf8800528
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f88-bfi8-s0-d16
-  mnemonic: bfi8.s0.d16.f88?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf9000420
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-f8c-bfi20-s0-d0
-  mnemonic: bfi20.s0.d0.f8c?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf9800000
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-fa0-bfi8-s24-d8
-  mnemonic: bfi8.s24.d8.fa0?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfa000410
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-fa0-bfi16-s8-d0
-  mnemonic: bfi16.s8.d0.fa0?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfa000600
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-fa1-bfi1-s8-d14
-  mnemonic: bfi1.s8.d14.fa1?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfa20019c
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0202-fa7-bfi1-s24-d8
-  mnemonic: bfi1.s24.d8.fa7?
-  candidate_kind: hardware-confirmed-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfae00410
-  length_bits: 32
-  precedence: 240
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
 - id: HYP-0138-f8fa
   mnemonic: bitfield.f8fa?
   candidate_kind: decoder-fallback-unlisted-f8fa-subforms
@@ -8743,391 +8320,6 @@ instructions:
     field:
       lsb: 0
       width: 6
-    signed: false
-- id: HYP-0144-fb18-wrap10
-  mnemonic: bitfield.wrap10.fb18?
-  candidate_kind: hardware-confirmed-circular-source-to-destination-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb00043c
-  length_bits: 32
-  precedence: 160
-  operands:
-  - name: source_operand_20_16
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination_operand_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0144-fb1d-insert3
-  mnemonic: bitfield.ins3.fb1d?
-  candidate_kind: hardware-confirmed-source-to-destination-three-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfba00400
-  length_bits: 32
-  precedence: 160
-  operands:
-  - name: source_operand_20_16
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination_operand_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0145-fb18-insert6
-  mnemonic: bitfield.ins6.fb18?
-  candidate_kind: hardware-supported-operand-field-derived-six-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb000404
-  length_bits: 32
-  precedence: 160
-  operands:
-  - name: source_operand_20_16
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination_operand_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0145-fb1e-insert2
-  mnemonic: bitfield.ins2.fb1e?
-  candidate_kind: hardware-supported-operand-field-derived-two-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfbc00400
-  length_bits: 32
-  precedence: 160
-  operands:
-  - name: source_operand_20_16
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination_operand_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0145-fb18-setlo8
-  mnemonic: bfii8.shl1.d0.fb18?
-  candidate_kind: hardware-confirmed-fixed-geometry-immediate-circular-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb000041
-  length_bits: 32
-  precedence: 160
-  operands:
-  - name: immediate5
-    kind: immediate
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s0-008
-  mnemonic: bitfield.ins4.fb008?
-  candidate_kind: hardware-confirmed-four-bit-source-to-destination-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb000008
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s0-0cf
-  mnemonic: bitfield.ins1i.fb0cf?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffef07ff
-  value: 0xfb0000cf
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 20
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s0-108
-  mnemonic: bitfield.ins4.fb108?
-  candidate_kind: hardware-confirmed-four-bit-source-to-destination-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb000108
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s1-084
-  mnemonic: bitfield.ins5.fb084?
-  candidate_kind: hardware-confirmed-five-bit-source-to-destination-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb200084
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s1-08d
-  mnemonic: bitfield.ins1i.fb08d?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffef07ff
-  value: 0xfb20008d
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 20
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s2-04b
-  mnemonic: bitfield.ins1i.fb04b?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffef07ff
-  value: 0xfb40004b
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 20
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s3-049
-  mnemonic: bitfield.ins1i.fb049?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xfff707ff
-  value: 0xfb600049
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 19
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s4-047
-  mnemonic: bitfield.ins1i.fb047?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xfffb07ff
-  value: 0xfb800047
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 18
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s4-700
-  mnemonic: bitfield.ins4.fb700?
-  candidate_kind: hardware-confirmed-four-bit-source-to-destination-bitfield-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xfb800700
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0183-fb-s6-043
-  mnemonic: bitfield.ins1i.fb043?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xfffe07ff
-  value: 0xfbc00043
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 16
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0185-fb-s5-045
-  mnemonic: bitfield.ins1i.fb045?
-  candidate_kind: hardware-confirmed-boolean-immediate-to-destination-bit-insert
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xfffd07ff
-  value: 0xfba00045
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: bit_value
-    kind: immediate
-    field:
-      lsb: 17
-      width: 1
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0185-fb-s7-041
-  mnemonic: bclr32.0.fb041?
-  candidate_kind: hardware-confirmed-fixed-destination-bit-clear
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffff07ff
-  value: 0xfbe00041
-  length_bits: 32
-  precedence: 150
-  operands:
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
     signed: false
 - id: HYP-0139-fb-special
   mnemonic: fb.raw?
@@ -9249,35 +8441,6 @@ instructions:
       lsb: 0
       width: 6
     signed: false
-- id: HYP-0193-d440-copy-low00
-  mnemonic: mov32.d44000?
-  candidate_kind: hardware-confirmed-register-copy
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe0003f
-  value: 0xd4400000
-  length_bits: 32
-  precedence: 230
-  operands:
-  - name: source_20_16
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: unused_15_11
-    kind: raw
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-  - name: destination_10_6
-    kind: register
-    field:
-      lsb: 6
-      width: 5
-    signed: false
 - id: HYP-0193-d440-copy-low02
   mnemonic: mov32.d44002?
   candidate_kind: hardware-confirmed-register-copy
@@ -9315,35 +8478,6 @@ instructions:
   - ls1046a-fman
   mask: 0xffe0003f
   value: 0xd8400039
-  length_bits: 32
-  precedence: 230
-  operands:
-  - name: left_20_16
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: right_15_11
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-  - name: destination_10_6
-    kind: register
-    field:
-      lsb: 6
-      width: 5
-    signed: false
-- id: HYP-0193-dc40-sub1
-  mnemonic: sub1.dc4039?
-  candidate_kind: hardware-confirmed-subtract-two-registers-minus-one
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe0003f
-  value: 0xdc400039
   length_bits: 32
   precedence: 230
   operands:
@@ -9516,6 +8650,41 @@ instructions:
       lsb: 0
       width: 8
     signed: false
+- id: HYP-0201-f64-xnorlane8
+  mnemonic: xnorlane8.f64
+  candidate_kind: hardware-confirmed-byte-lane-immediate-xnor
+  confidence: confirmed
+  profiles:
+  - ls1046a-fman
+  mask: 0xffe00400
+  value: 0xf6400000
+  length_bits: 32
+  precedence: 235
+  operands:
+  - name: source
+    kind: register
+    field:
+      lsb: 16
+      width: 5
+    signed: false
+  - name: destination
+    kind: register
+    field:
+      lsb: 11
+      width: 5
+    signed: false
+  - name: lane
+    kind: raw
+    field:
+      lsb: 8
+      width: 2
+    signed: false
+  - name: immediate
+    kind: immediate
+    field:
+      lsb: 0
+      width: 8
+    signed: false
 - id: HYP-0201-f64-not
   mnemonic: not32.f64?
   candidate_kind: hardware-confirmed-register-complement
@@ -9575,15 +8744,15 @@ instructions:
       width: 8
     signed: false
 - id: HYP-0140-f56-andni
-  mnemonic: andni8.f56?
-  candidate_kind: hardware-confirmed-byte-immediate-and-not-with-zero-publication
+  mnemonic: andnlane8.f56
+  candidate_kind: hardware-confirmed-byte-lane-immediate-and-not-publish
   confidence: confirmed
   profiles:
   - ls1046a-fman
-  mask: 0xffe00000
+  mask: 0xffe00400
   value: 0xf5600000
   length_bits: 32
-  precedence: 230
+  precedence: 240
   operands:
   - name: source
     kind: register
@@ -9597,11 +8766,46 @@ instructions:
       lsb: 11
       width: 5
     signed: false
-  - name: raw_10_8
+  - name: lane
     kind: raw
     field:
       lsb: 8
-      width: 3
+      width: 2
+    signed: false
+  - name: immediate
+    kind: immediate
+    field:
+      lsb: 0
+      width: 8
+    signed: false
+- id: HYP-0140-f56-andni-bit10
+  mnemonic: andnlane8.f56.bit10
+  candidate_kind: hardware-confirmed-byte-lane-immediate-and-not-publish-bit10-alias
+  confidence: confirmed
+  profiles:
+  - ls1046a-fman
+  mask: 0xffe00400
+  value: 0xf5600400
+  length_bits: 32
+  precedence: 240
+  operands:
+  - name: source
+    kind: register
+    field:
+      lsb: 16
+      width: 5
+    signed: false
+  - name: destination
+    kind: register
+    field:
+      lsb: 11
+      width: 5
+    signed: false
+  - name: lane
+    kind: raw
+    field:
+      lsb: 8
+      width: 2
     signed: false
   - name: immediate
     kind: immediate
@@ -9651,8 +8855,8 @@ instructions:
       width: 6
     signed: false
 - id: HYP-0211-subop2-doubleword-store
-  mnemonic: memd.write.s2
-  candidate_kind: hardware-supported-suboperation2-doubleword-memory-store
+  mnemonic: memd.write.upd
+  candidate_kind: hardware-confirmed-pre-increment-doubleword-memory-store
   confidence: confirmed
   profiles:
   - ls1046a-fman
@@ -9678,10 +8882,10 @@ instructions:
     field:
       lsb: 0
       width: 11
-    signed: false
+    signed: true
 - id: HYP-0211-subop5-word-load
-  mnemonic: ld.sm.s5
-  candidate_kind: hardware-confirmed-suboperation5-word-load-and-semaphore-acquire
+  mnemonic: ld.sm.readz
+  candidate_kind: hardware-confirmed-word-load-and-test-semaphore-acquire
   confidence: confirmed
   profiles:
   - ls1046a-fman
@@ -9707,11 +8911,11 @@ instructions:
     field:
       lsb: 0
       width: 11
-    signed: false
+    signed: true
 - id: HYP-0211-subop12-word-store
-  mnemonic: st.sm.low24?
+  mnemonic: st.sm.low24
   candidate_kind: hardware-confirmed-suboperation12-masked-word-store-and-semaphore-release
-  confidence: strong
+  confidence: confirmed
   profiles:
   - ls1046a-fman
   mask: 0xffe00000
@@ -9736,7 +8940,7 @@ instructions:
     field:
       lsb: 0
       width: 11
-    signed: false
+    signed: true
 - id: HYP-0251-e52-testhi
   mnemonic: tstandnhi16.e52?
   candidate_kind: hardware-confirmed-nonstoring-high-half-mask-test
@@ -9784,18 +8988,18 @@ instructions:
       width: 16
     signed: false
 - id: HYP-0256-f5c-low300
-  mnemonic: li32.ones.f5c300?
-  candidate_kind: hardware-confirmed-constant-all-ones-load
+  mnemonic: ornlane8
+  candidate_kind: hardware-confirmed-byte-lane-immediate-or-not
   confidence: confirmed
   profiles:
   - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf5c00300
+  mask: 0xffe00400
+  value: 0xf5c00000
   length_bits: 32
   precedence: 260
   operands:
-  - name: raw_20_16
-    kind: raw
+  - name: source
+    kind: register
     field:
       lsb: 16
       width: 5
@@ -9805,6 +9009,18 @@ instructions:
     field:
       lsb: 11
       width: 5
+    signed: false
+  - name: lane
+    kind: raw
+    field:
+      lsb: 8
+      width: 2
+    signed: false
+  - name: immediate
+    kind: immediate
+    field:
+      lsb: 0
+      width: 8
     signed: false
 - id: HYP-0257-task-set-cont-retrigger-negative
   mnemonic: task.set_cont.retrigger.neg15
@@ -9927,17 +9143,6 @@ instructions:
       lsb: 6
       width: 5
     signed: false
-- id: HYP-0238-task-control26-bfc
-  mnemonic: task.set_cont.retrigger.bfc
-  candidate_kind: hardware-confirmed-exact-alias-of-negative-pcrel16-task-continuation-setter
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffffffff
-  value: 0x263ffbfc
-  length_bits: 32
-  precedence: 300
-  operands: []
 - id: HYP-0239-task-complete-cont
   mnemonic: task.complete_cont
   candidate_kind: hardware-confirmed-register-continuation-task-completion
@@ -9953,35 +9158,6 @@ instructions:
     kind: register
     field:
       lsb: 11
-      width: 5
-    signed: false
-- id: HYP-0240-control86-low1b
-  mnemonic: xorrol3
-  candidate_kind: hardware-confirmed-rotated-three-bit-xor
-  confidence: confirmed
-  profiles:
-  - ls1046a-fman
-  mask: 0xffe0003f
-  value: 0x8600001b
-  length_bits: 32
-  precedence: 250
-  operands:
-  - name: source
-    kind: register
-    field:
-      lsb: 16
-      width: 5
-    signed: false
-  - name: destination
-    kind: register
-    field:
-      lsb: 11
-      width: 5
-    signed: false
-  - name: auxiliary
-    kind: immediate
-    field:
-      lsb: 6
       width: 5
     signed: false
 - id: HYP-0241-lifecycle-companion-791cfa00
@@ -11220,13 +10396,13 @@ instructions:
       width: 16
     signed: false
 - id: HYP-0411-f660-xnor-lane3-fc
-  mnemonic: xnorlane8.f6603fc?
-  candidate_kind: hardware-confirmed-lane-xnor
+  mnemonic: xnorlane8.f66
+  candidate_kind: hardware-confirmed-byte-lane-immediate-xnor-publish
   confidence: confirmed
   profiles:
   - ls1046a-fman
-  mask: 0xffe007ff
-  value: 0xf66003fc
+  mask: 0xffe00400
+  value: 0xf6600000
   length_bits: 32
   precedence: 265
   operands:
@@ -11235,11 +10411,25 @@ instructions:
     field:
       lsb: 16
       width: 5
+    signed: false
   - name: destination
     kind: register
     field:
       lsb: 11
       width: 5
+    signed: false
+  - name: lane
+    kind: raw
+    field:
+      lsb: 8
+      width: 2
+    signed: false
+  - name: immediate
+    kind: immediate
+    field:
+      lsb: 0
+      width: 8
+    signed: false
 - id: HYP-0412-axis-d8200008
   mnemonic: add32.axis.d8200008?
   candidate_kind: hardware-checked-decorator-completion
@@ -14288,7 +13478,7 @@ instructions:
       width: 3
     signed: false
 - id: HYP-0753-c5-lea24-clear15
-  mnemonic: lea24.c5?
+  mnemonic: lea24.c5
   candidate_kind: hardware-confirmed-pc-relative-address-bit15-variant
   confidence: confirmed
   profiles:

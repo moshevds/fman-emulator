@@ -22,7 +22,12 @@ class DeprecatedAssemblySyntaxWarning(UserWarning):
 
 _LABEL = re.compile(r"^[A-Za-z_.$][A-Za-z0-9_.$]*$")
 _DECORATORS = re.compile(r"^(.*?)(?:\s*\{([^{}]*)\})?$")
-_ASSEMBLER_ALIASES = {"nop": "HYP-0033"}
+_ASSEMBLER_ALIASES = {
+    "nop": "HYP-0033",
+    # Former names of frame.icad_spid.set/.read, kept so older sources assemble.
+    "frame.error_rspid.set": "HYP-0191-unit4-f7-write32",
+    "frame.error_rspid.read": "HYP-0191-unit4-f7-read32",
+}
 
 
 def _split_decorators(argument: str) -> tuple[str, tuple[tuple[str, str | None], ...]]:

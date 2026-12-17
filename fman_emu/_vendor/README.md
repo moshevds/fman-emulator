@@ -2,7 +2,9 @@
 
 Origin: the qe-isa-research project (LS1046A FMan / QE ISA research; local repository
 `qe-reconstruction/qe-isa-research`, no public remote), commit
-`95f666591c713c2beab57336fb1bd928089e22a7`. No licence has been chosen for it; see the
+`7d69272c8ff583d62017ebb830df717637423133` (the bundled files are unchanged from `95f666591c713c2beab57336fb1bd928089e22a7`
+except for the rename of `frame.error_rspid.set/.read` to `frame.icad_spid.set/.read`; the
+assembler still accepts the old names). No licence has been chosen for it; see the
 top-level README.
 
 Only what `fman_emu` needs to decode, disassemble and assemble LS1046A FMan instructions is

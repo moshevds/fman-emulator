@@ -73,7 +73,7 @@ def cmp_bits(l, r):
 
 
 def pmask(bits, extra=0):
-    return sum(1 << n for n, v in bits.items() if v) | (1 << 25) | extra
+    return sum(1 << n for n, v in bits.items() if v) | extra
 
 
 # ---------------------------------------------------------------- immediates
@@ -134,11 +134,11 @@ def immediate_predicates_and_carry():
         addi16 r2, 0 {carry}
         subi16 r5, 1 {publish}
         subhi16 r4, 0 {borrow}
-        testi16 0 {discard, publish, raw20_16=3}
+        li16 0 {discard, publish, raw20_16=3}
     """, {2: 1, 3: 0xFFFFFFFF, 4: 5, 5: 0})
     eq((c.r[2], c.r[3]), (2, 0), "addi16 {carry} consumes p0")
     eq((c.r[4], c.r[5]), (4, 0xFFFFFFFF), "subhi16 {borrow} consumes p0")
-    eq(c.predicates(), pmask(result_bits(0)), "testi16 publishes from the immediate, carry clear")
+    eq(c.predicates(), pmask(result_bits(0)), "li16 {discard, publish} publishes from the immediate, carry clear")
     c = run("addi16 r3, 1 {publish}", {3: 0x7FFFFFFF})[1]
     eq(c.predicates(), pmask({**result_bits(0x80000000), 8: True, 9: True}), "addi16 signed overflow")
     c = run("addi16 r3, 1 {publish}\nori16 r4, 1 {publish}", {3: 0xFFFFFFFF, 4: 0})[1]
@@ -261,12 +261,19 @@ def predicate_select_forms():
         andn32 r13, r5, r6 {select=!p0}
         add32 r14, r5, r6 {select=p25}
     """
-    r = regs_after(body, {3: 7, 4: 7, 5: 0x100, 6: 0x0F})          # equal: p1 set, p0 clear
-    eq([r[n] for n in range(7, 15)], [0x10F, 0x100, 0x100, 0x0F, 0x100, 0xFFFFFFF0, 0x100, 0x10F], "p1 set")
-    r = regs_after(body, {3: 1, 4: 7, 5: 0x100, 6: 0x0F})          # below: p1 clear, p0 set
-    eq([r[n] for n in range(7, 15)], [0x100, 0x10F, 0x0F, 0x100, 0xF1, 0x100, 0x100, 0x10F], "p0 set")
-    error = raises(Unimplemented, lambda: run("add32 r7, r5, r6 {select=p20}"))
-    eq(error.mnemonic, "add32", "undocumented predicate selector")
+    r = regs_after(body, {3: 7, 4: 7, 5: 0x100, 6: 0x0F})          # equal: p1 set, p0 clear, p25 clear (board)
+    eq([r[n] for n in range(7, 15)], [0x10F, 0x100, 0x100, 0x0F, 0x100, 0xFFFFFFF0, 0x100, 0x100], "p1 set")
+    r = regs_after(body, {3: 1, 4: 7, 5: 0x100, 6: 0x0F})          # below: p1 clear, p0 set, p25 clear (board)
+    eq([r[n] for n in range(7, 15)], [0x100, 0x10F, 0x0F, 0x100, 0xF1, 0x100, 0x100, 0x100], "p0 set")
+    # p20 (r31 bit 11 = 0x800) is writable via r31 status-register RMW (board 2026-12-13)
+    r = regs_after("""
+        add32 r7, r5, r6 {select=p20}
+        or32 r31, r31, r4
+        add32 r8, r5, r6 {select=p20}
+        andn32 r31, r31, r4
+        add32 r9, r5, r6 {select=p20}
+    """, {4: 0x00000800, 5: 0x100, 6: 0x0F})
+    eq([r[7], r[8], r[9]], [0x100, 0x10F, 0x100], "r31 status-register p20 select")
 
 
 # ---------------------------------------------------------------- shifts, bits, counts
@@ -308,7 +315,7 @@ def shift_predicates_and_rotate_through_carry():
     c = run("asr32 r3, r1, 4 {publish}", {1: 0x80000008})[1]
     eq((c.r[3], c.p[0], c.p[2]), (0xF8000000, True, True), "asr32")
     c = run("rol32 r3, r1, r2 {publish}", {1: 0x80000000, 2: 1})[1]
-    eq((c.r[3], c.p[0]), (1, False), "rotates publish p0 clear")
+    eq((c.r[3], c.p[0]), (1, True), "rol32 publishes the last rotated bit in p0 (board)")
     # ror33: {p0, r1} rotated right by 1: p0 enters bit 31, bit 0 leaves into p0.
     c = run("subi16 r9, 1 {publish}\nror32 r3, r1, 1 {publish, carry}", {1: 0x00000003, 9: 0})[1]
     eq((c.r[3], c.p[0]), (0x80000001, True), "ror32 {carry}")
@@ -327,20 +334,27 @@ def bit_set_clear_and_counts():
         bset32 r8, r1, r10 {reverse}
         bclr32 r9, r2, r10 {reverse}
         clz32  r11, r12
-        clz4   r13, r12 {raw20_16=0}
+        clz128   r13, r12 {raw20_16=0}
         clz32  r14, r1
-        clznot4 r15, r2 {raw20_16=0}
-        clz4.low16 r16, r17 {raw20_16=0}
+        clznot128 r15, r2 {raw20_16=0}
+        clz128.low16 r16, r17 {raw20_16=0}
         clzclear32 r18, r19 {raw20_16=0}
     """, {1: 0, 2: 0xFFFFFFFF, 10: 0x45, 12: 0x00010000, 17: 0xFFFF0100, 18: 0x00500000})
     eq(r[3], 0x80000000, "bset32 immediate index is numeric"); eq(r[4], 1); eq(r[5], 0xFFFFFFEF)
     eq(r[6], 0x20, "register index uses the low five bits"); eq(r[7], 0xFFFFFFDF)
     eq(r[8], 0x04000000, "reverse index counts from bit 31"); eq(r[9], 0xFBFFFFFF)
-    eq(r[11], 15, "clz32 is unscaled"); eq(r[13], 60, "clz4 is 4 * clz32"); eq(r[14], 32, "clz32(0)")
-    eq(r[15], 128, "clznot4"); eq(r[16], 4 * 23, "clz4.low16 masks first")
-    eq((r[19], r[18]), (36, 0x00100000), "clzclear32")
+    eq(r[11], 15, "clz32 is unscaled"); eq(r[13], 15 << 7, "clz128 is 128 * clz32"); eq(r[14], 32, "clz32(0)")
+    eq(r[15], 32 << 7, "clznot128 is 128 * clz32(~v)"); eq(r[16], 23 << 7, "clz128.low16 masks first")
+    eq((r[19], r[18]), (1152, 0x00100000), "clzclear32")
+    r2 = regs_after("clz128.high8 r3, r1 {raw20_16=0}\nclz128.high8 r4, r2 {raw20_16=0}", {1: 0x01000000, 2: 0x00800000})
+    eq((r2[3], r2[4]), (7 << 7, 32 << 7), "clz128.high8 masks top byte and scales by 128")
     c = run("bclr32 r5, r6, 31 {publish}", {6: 0x80000000})[1]
     eq((c.r[5], c.p[1]), (0, True), "bclr32 {publish}")
+    c = run("li16 r5, 0 {publish}", {5: 0x12345678})[1]
+    eq((c.r[5], c.p[1]), (0, True), "li16 {publish} loads 16-bit immediate and publishes predicates")
+    c = run("ornlane8 r6, r5, 1, 0xaa\nxnorlane8 r7, r5, 3, 0x55\nxnorlane8 r8, r9, 3, 0xfc {publish}",
+            {5: 0x12345678, 9: 0xFFFFFF03})[1]
+    eq((c.r[6], c.r[7], c.r[8], c.p[1]), (0xFF75FFFF, 0xEDCBA9D2, 0, True), "ornlane8 and xnorlane8")
 
 
 @test
@@ -368,7 +382,7 @@ def byte_lanes():
 def merge_and_rotmask():
     a, b = 0x12345678, 0xABCDEF01
     r = regs_after("""
-        merge8  r3, r1, r2
+        merge32 r3, r2, r1, 24, 0
         merge32 r4, r1, r2, 16, 8
         merge32 r5, r1, r2, 28, 28
         merge32 r6, r1, r2, 0, 0
@@ -453,15 +467,24 @@ def memory_loads_and_stores():
     eq(c.r[12], 0x14151617, "base + displacement is added before alignment")
     mem.w8(BASE + 0x20, 0x80)
     eq(run("membs.readz 0xe, r1, 0x20", {1: BASE}, cpu=cpu)[1].r[14], 0xFFFFFF80, "signed byte load")
-    eq(c.r[15], 0x151617, "mem24.read drops the leading byte")
+    eq(c.r[15], 0x151617, "mem24.read with MA clear drops the leading byte of the aligned word")
     eq([c.r[n] for n in range(20, 24)], [0x2021, 0x2223, 0x2425, 0x2627], "memh4.read")
-    c = run("mem24.write 0x10, r1, 0x122\nmemd.write.s2 r16, r1, 0x128", {1: BASE, 16: 0x99ABCDEF, 17: 0x01020304}, cpu=cpu)[1]
-    eq(mem.r32(BASE + 0x120), 0x00ABCDEF, "mem24.write keeps the leading byte")
-    eq(mem.read(BASE + 0x128, 8).hex(), "99abcdef01020304", "memd.write.s2")
+    c = run("mem24.write 0x10, r1, 0x122\nmemd.write.upd r16, r1, 0x128", {1: BASE, 16: 0x99ABCDEF, 17: 0x01020304}, cpu=cpu)[1]
+    eq(mem.r32(BASE + 0x120), 0x00ABCDEF, "mem24.write with MA clear keeps the leading byte of the aligned word")
+    eq(mem.read(BASE + 0x128, 8).hex(), "99abcdef01020304", "memd.write.upd")
+    eq(c.r[1], BASE + 0x128, "memd.write.upd updates base register by signed 11-bit displacement")
+    c = run("memd.write.s0 0x7, r1, 0x138\nmemd.read.s0 0x9, r1, 0x128", {1: BASE, 7: 0x55667788, 8: 0x99AABBCC, 9: 0xCAFE0009, 10: 0xCAFE000A}, cpu=cpu)[1]
+    eq(mem.read(BASE + 0x138, 8).hex(), "5566778855667788", "odd memd.write duplicates r[a] as (a, a|1)")
+    eq((c.r[9], c.r[10]), (0x99ABCDEF, 0xCAFE000A), "odd memd.read writes only r[a] and leaves r[a+1] untouched")
     c = run("membu.readz 0x2, r1, 0x0\nmemhu.readz 0x3, r1, 0x0\nmemw.readz 0x4, r1, 0x200", {1: BASE}, cpu=cpu)[1]
     eq((c.r[2], c.r[3], c.r[4], c.p[1]), (0x10, 0x1011, 0, True), "readz forms publish from the loaded value")
     raises(BusError, lambda: run("memw.read.s0 0x2, r1, 0x0", {1: 0x60000}))
     raises(BusError, lambda: run("memw.read.s0 0x2, r31, -4"))
+    # A pair store from r31 writes eight zero bytes, not r31:r0 (board 2026-11-23: NXP v106's IP reassembly clears
+    # an RFD this way and indexes its S/G table by the cleared count byte).
+    mem.write(BASE + 0x130, b"\xee" * 8)
+    run("memd.write.s0 0x1f, r1, 0x130", {0: 0x12345678, 1: BASE}, cpu=cpu)
+    eq(mem.read(BASE + 0x130, 8), bytes(8), "memd.write from r31 stores zeros")
 
 
 @test
@@ -495,7 +518,7 @@ def context_windows():
     # merge8 turns the frame base and a byte offset into an ordinary address when the frame lives in MURAM.
     cpu.muram.write(0x4500, bytes(range(0x80, 0xC0)))
     task.windows[28] = Window(cpu.muram, 0x4500)
-    c = run("merge8 r17, r28, r18\nmemb.read.s0 0x2, r17, 0x0\nmemb.read.s0 0x3, r28, 0x9e",
+    c = run("merge32 r17, r18, r28, 24, 0\nmemb.read.s0 0x2, r17, 0x0\nmemb.read.s0 0x3, r28, 0x9e",
             {18: 0xFFFFFF1E}, cpu=cpu, task=task)[1]
     eq((c.r[17], c.r[2]), (0x451E, 0x9E), "merge8 bridge")
     raises(EmuError, lambda: run("memw.read.s0 0x2, r28, 0x0"))      # no frame bound
@@ -598,11 +621,11 @@ def predicate_branch_aliases():
 @test
 def indirect_calls_and_tables():
     r = regs_after("""
-        lea14.c1? 0x4, 0x0, sub
+        lea16.lo.c1 0x4, 0x0, sub
         callind r4
         ori16 r1, 0x1
         ori16 r1, 0x2
-        lea14.c1? 0x6, 0x0, hop
+        lea16.lo.c1 0x6, 0x0, hop
         indirect r6 {next}
         ori16 r1, 0x4
         ori16 r1, 0x8
@@ -621,7 +644,7 @@ def indirect_calls_and_tables():
     # callind skips PC+1 and links; indirect {next} runs PC+1; brbitclr.ind r9, 31, r4 re-enters `sub`
     # without linking or running its companion; the second time r3 is even and brbitset.ind falls through.
     eq(r[1], 0x2 | 0x4 | 0x20, "path"); eq(r[2], ORG + 3, "brbitclr.ind does not write r30")
-    eq(r[4], ORG + 12, "lea14.c1 builds a code coordinate")
+    eq(r[4], ORG + 12, "lea16.lo.c1 builds a code coordinate")
     for index, want in ((0, 1), (1, 2), (2, 4), (3, 8), (0x47, 8)):
         r = regs_after("""
             jmptbl r5, table, 4
@@ -651,7 +674,7 @@ def pc_ring_and_link_width():
     cpu.assemble("ret\n", org=0x10)
     cpu.controllers[0].r[30] = 0x4002                           # ret applies code_coordinate(r30)
     eq(cpu.run_stage(0, Task(1), entry=0x10).pc, 2, "ret uses the low 14 bits")
-    r = regs_after("lea24 r5, 0x12 {raw23_21=0}\nlea16.lo r6, 0x12 {raw23_21=0}\npcrel24.c2pos? t\nnop\nt:", {6: 0xABCD0000})
+    r = regs_after("lea24 r5, 0x12 {raw23_21=0}\nlea16.lo r6, 0x12 {raw23_21=0}\npcrel24.c2pos t\nnop\nt:", {6: 0xABCD0000})
     eq((r[5], r[6], r[30]), (ORG + 0x12, 0xABCD0000 | (ORG + 1 + 0x12), ORG + 4), "lea24, lea16.lo, C2")
     raises(EmuError, lambda: run("xfer14 a {next}\nxfer14 b {encoding=b7}\nnop\na:\nb:"))
 
@@ -711,11 +734,11 @@ def semaphore_load_variants():
         subi16 r9, 1 {publish}
         ld.sm 0x2, 0x2, r1, 0x0
         add32 r10, r31, r31 {select=!p1}
-        ld.sm.s5 r3, r1, 0x0
-        st.sm.low24? r4, r1, 0x4
+        ld.sm.readz r3, r1, 0x0
+        st.sm.low24 r4, r1, 0x4
     """, {1: 0x600, 4: 0x12345678, 10: 1}, cpu=cpu)
     eq(c.r[10], 0, "ld.sm preserves the predicates (p1 still clear)")
-    eq(c.p[1], True, "ld.sm.s5 publishes from the loaded zero")
+    eq(c.p[1], True, "ld.sm.readz publishes from the loaded zero")
     eq(cpu.muram.r32(0x604), 0xAA345678, "st.sm.low24 keeps the high byte")
     eq(cpu.semaphores, {}, "st.sm.low24 releases")
     cpu.muram.write(0x620, bytes(range(1, 9)))
@@ -778,11 +801,55 @@ def dma_queueing_and_wait_cont():
     c1 = cpu.controllers[1]
     eq(c1.r[9], 0x02030405, "the DMA result is visible at the continuation")
     eq((c1.r[0], c1.r[12] >> 20), (0, 0xBAD), "r0 is zero after wait.cont; registers are the controller's")
-    eq(task.dma_queue[0].length, 16, "configured length is 16 again after a wait")
+    eq(task.dma_queue[0].length, 1, "configured length resets to 1 after a wait (board 2026-12-11)")
     eq(task.drd[0], (ORG + 16) << 6, "park.cont publishes its target in DRD0[31:6]")
     # No DMA pending: the task simply parks.
     event = run("wait.cont t\nt:", end="nop")[3]
     eq((event.kind, event.dma_pending), (WAIT, False), "wait.cont without DMA")
+
+
+@test
+def dma_address_and_regions():
+    """Board (conformance dma_address_width / dma_region, 2026-11-22): 40-bit external addresses, 24-bit MURAM
+    coordinates, dma.status region acquisition into MURAM at the handle."""
+    cpu = Cpu(dma_immediate=True)
+    ram = cpu.external.add_ram(0x9_1000_0000, 0x1000)
+    ram.write(0x100, bytes(range(0x40, 0xC0)))
+    body = """
+        lihi16 r10, 0x8d20
+        ori16 r10, 0x9
+        lihi16 r11, 0x1000
+        ori16 r11, 0x100
+        lihi16 r8, 0x2
+        dma.read r10, r8, 8, 0x0
+        dma.count 0x40
+        lihi16 r12, 0x2
+        ori16 r12, 0x100
+        dma.status r10, r12, 0x8
+        dma.status r10, r12, 0xc
+        ori16 r11, 0x140
+        dma.status r10, r12, 0x10
+        lihi16 r13, 0x2000
+        dma.write r10, r13, configured
+    """
+    cpu, c, task, event = run(body, cpu=cpu)
+    eq(cpu.muram.read(0x20000, 8), bytes(range(0x40, 0x48)), "high-register bits 31..8 are not address bits")
+    eq([cpu.muram.r32(0x20108 + 4 * k) for k in range(3)], [0x20000000, 0, 0x20000040],
+       "new region, the same region again, a second region")
+    eq(cpu.muram.read(0, 0x40), bytes(range(0x40, 0x80)), "the region's bytes at MURAM[handle]")
+    eq(cpu.muram.read(0x40, 0x40), bytes(range(0x80, 0xC0)), "the second region at 0x40")
+    eq(ram.read(0x140, 0x40), bytes(range(0x40, 0x80)), "a write from 0x20000000 | handle uses MURAM[handle]")
+    # Plain dma.write (0x552) does NOT release a dma.status region; 0x5d2 dma.write writes back and releases it,
+    # and the lowest free handle is reused (board 2026-12-11, conformance dma_region_release).
+    other = Task(5, 0x10)
+    run("dma.count 0x40\ndma.status r10, r12, 0x14", {10: 0x9, 11: 0x1000_0180, 12: 0x20100}, cpu=cpu, task=other)
+    eq(cpu.muram.r32(0x20114), 0x20000080, "a third region, held by another task")
+    run("dma.count 0x40\ndma.write r10, r8, configured {encoding=5d2}",
+        {10: 0x9, 11: 0x1000_0100, 8: 0x20000000}, cpu=cpu, task=task)
+    run("dma.count 0x40\ndma.status r10, r12, 0x18", {10: 0x9, 11: 0x1000_0100, 12: 0x20100}, cpu=cpu, task=other)
+    eq(cpu.muram.r32(0x20118), 0x20000000, "after 0x5d2 write-back the region is new again, at the lowest free handle")
+    run("dma.count 0x40\ndma.status r10, r12, 0x1c", {10: 0x9, 11: 0x1000_0180, 12: 0x20100}, cpu=cpu, task=other)
+    eq(cpu.muram.r32(0x2011c), 0x80, "the other region stays")
 
 
 @test
@@ -802,7 +869,7 @@ def wait_resume_clears_predicates():
     eq(c.predicates() & 0xFFFF != 0, True, "predicates set before the wait")
     cpu.complete_dma(task)
     cpu.run_stage(0, task)
-    eq(c.predicates(), 1 << 25, "selectors 0-15 and 30 are clear at the continuation")
+    eq(c.predicates(), 0, "selectors 0-15 and 30 are clear at the continuation")
 
 
 @test
@@ -831,13 +898,13 @@ def dma_immediate_mode_and_bus_hooks():
     eq((c.r[7], task.open_dma, task.dma_queue), (3, 0, []), "immediate completion")
     eq(seen[0], (0x80000103, 1), "the bus sees the request")
     eq(cpu.external.log[0], ("r", 0x80000100, 8), "and decides how much it really reads")
-    eq([entry[2] for entry in cpu.external.log[1:6]], [1, 2, 4, 32, 256], "fixed write sizes")
+    eq([entry[2] for entry in list(cpu.external.log)[1:6]], [1, 2, 4, 32, 256], "fixed write sizes")
     eq(cpu.external.log[-1], ("r", 0x80000100, 264), "dma.count 256, widened by the bus hook")
     cpu.external.read_span = None
     # 64-bit external addresses, and the alternative sampling of write data at completion.
     cpu = Cpu(dma_write_sample="complete")
     high = cpu.external.add_ram(0x1_0000_0000, 0x100)
-    cpu, c, task, _ = run("dma.write r4, r6, 4\nli16 r7, 0x55\nmemb.write.s0 0x7, r6, 0x0",
+    cpu, c, task, _ = run("dma.write r4, r6, 4\nli16 r7, 0x55\nmemb.write.s0 0x7, r6, 0x104",
                           {4: 1, 5: 0x10, 6: 0x2000}, cpu=cpu)
     cpu.complete_dma(task)
     eq(high.read(0x10, 4), b"\x55\0\0\0", "sampled at completion")
@@ -853,7 +920,7 @@ def handoff_retrigger_and_continuations():
         task.handoff
     later:
         task.retrigger
-        lea14.c1? 0x6, 0x0, again
+        lea16.lo.c1 0x6, 0x0, again
         task.set_cont.reg r6
         task.handoff
     again:
@@ -902,6 +969,83 @@ def boundary_redispatch_and_completion():
     eq((event.payload, event.continuation, task.drd[3] & 0x3FFFF), (None, 0x123, 0x2ABCD), "preserve keeps DRD3")
     event = run("li16 r5, 0x4321\ntask.complete_cont r5\nnop", cpu=cpu, task=task, end=None)[3]
     eq((event.kind, event.continuation, task.drd[0]), (COMPLETE, 0x321, 0x321 << 6), "task.complete_cont")
+
+
+@test
+def exact_words_and_icad_a2():
+    """0xd9ff10b8 (or32 r2, r31, r2 {publish}) publishes full logical predicates p0..p15
+    of r2 (board 2026-12-13); 0xd2dfb07e (bset32 r1, r31, 0x16) loads r1 = 0x00400000;
+    frame.icad_a2_ops.read gives the IC's byte 0x14 until a set, which keeps source & 0xfe."""
+    task = Task(4, 0x10)
+    task.ic.write(0x14, bytes([0x5C]))
+    cpu, c, _, _ = run("""
+        li16 r8, 0
+        subi16 r8, 1 {publish}
+        li16 r2, 0
+        or32 r2, r31, r2 {publish}
+        bset32 r1, r31, 0x16
+        frame.icad_a2_ops.read r4
+        frame.icad_a2_ops.set r4, r5
+        frame.icad_a2_ops.read r6
+    """, {5: 0xFFFF}, task=task)
+    eq(cpu.iram[ORG + 3:ORG + 5], [0xD9FF10B8, 0xD2DFB07E], "the exact words")
+    eq((c.p[1], c.p[2], c.r[1]), (True, False, 0x00400000), "full logical predicates from r2; li32")
+    eq((c.r[4], c.r[6], task.icad_a2), (0x5C, 0x800000FE, 0xFE),
+       "A2 byte from the IC, then marker | the set value without VSPE (board unit_ops)")
+    cpu.load(ORG, [0xD9FF10B9])
+    raises(Unimplemented, lambda: cpu.run_stage(0, Task(1), entry=ORG))
+
+
+@test
+def order_stage_and_andni8():
+    """task.order.mode/.read and task.pram_stage.set/.read (fman-task-and-unit-state.md "Other bounded
+    unit channels", "Controller parameter-page channels"); andni8 (F56: AND-NOT of a byte lane, Z)."""
+    task = Task(4, 0x10)
+    _, c, _, _ = run("""
+        task.order.mode 0xff
+        task.order.read r10
+        li16 r4, 2
+        task.order.set r4 {encoding=op31, raw20_16=0}
+        task.order.read r11
+        lihi16 r5, 0x12
+        ori16 r5, 0x34ff
+        task.pram_stage.set r5, r5
+        task.pram_stage.read r12
+        andnlane8 r13, r6, 3, 0xff {publish}
+    """, {6: 0x80000AFF}, task=task)
+    eq((c.r[10], c.r[11], task.ord), (3, 2, 0), "mode keeps NN & 3 without ORD; order.set bit 0 is ORD")
+    eq(c.r[12], 0x80123400, "stage = 0x80000000 | (source & 0x00ffff00)")
+    eq((c.r[13], c.p[1], c.p[2]), (0x80000A00, False, True), "low byte cleared, result predicates published")
+    _, c, _, _ = run("andnlane8 r13, r6, 2, 0x0a {publish}", {6: 0x00000A00})
+    c2 = run("xnori16 r5, 0x1234\nxnori16 r6, 0xccdd {publish}", {5: 0xAABBCCDD, 6: 0xFFFF3322})[1]
+    eq((c2.r[5], c2.r[6], c2.p[1]), (0x55442116, 0, True), "xnori16 and xnori16 {publish}")
+    eq((c.r[13], c.p[1]), (0, True), "lane 2, Z set")
+    _, c, _, _ = run("task.pram_stage.read r5")
+    eq(c.r[5], 0, "before set, task.pram_stage.read returns IC address (0 on standalone Task; board 2026-12-12)")
+
+
+@test
+def task_info_writes():
+    """qe-isa-research fman-task-and-unit-state.md: after = (before & ~mask) | (r[source] & mask),
+    mask 0xff (set_low8), 0x3fff (set_low14); set_context bits 15 and 13..0, bit 14 clear."""
+    task = Task(9, 0x10)
+    base = task.info()
+    _, c, _, _ = run("""
+        task.info.set_low8 r4, r5
+        task.info r10
+        task.info.set_context.alt r6, r4
+        task.info r11
+        task.info.set_context r7 {raw15_11=3}
+        task.info r12
+        task.info.set_low8 r8, r8
+        task.info r13
+    """, {4: 0x12345678, 5: 0xAA, 6: 0xFFFF, 7: 0xFFFF, 8: 9}, task=task)
+    eq(c.r[10], (base & ~0xFF) | 0x78, "set_low8 takes bits 20..16")
+    eq(c.r[11], (base & ~0xFFFF) | 0xBFFF, "set_low14: bits 15, 13..0, bit 14 clear (board 2026-12-13)")
+    eq(c.r[12], (base & ~0xFFFF) | 0xBFFF, "set_context: bit 14 clear")
+    eq((c.r[13] & 0xFF, task.target(), task.tnum), (9, 9, 9), "the executing TNUM never changed")
+    task = Task(9, 0x10)
+    raises(Unimplemented, lambda: run("li16 r4, 0x20\ntask.info.set_low8 r4, r4\ntask.retrigger", task=task))
 
 
 @test
@@ -992,6 +1136,76 @@ CHECKSUM = """
     """
 
 
+def _sum16(data, start=0):
+    total = start + sum(int.from_bytes(data[n:n + 2], "big") for n in range(0, len(data), 2))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    return total
+
+
+def _crc16(data, crc=0):
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8408 if crc & 1 else crc >> 1
+    return crc
+
+
+@test
+def checksum_copy_modes():
+    """unit.arg1 + csumcopy.accum (mode 24), its {descending} form and csumcopy.accum.fixed (mode 56):
+    the sums of mode 0 plus a copy of the CRC's bytes to the latched MURAM destination."""
+    src = bytes(range(0x40, 0x80))
+    cpu = Cpu()
+    cpu.muram.write(0x2000, src)
+    _, c, _, _ = run("""
+        csum.init
+        crc16.init
+        unit.arg1 r1, r1
+        csum.setup
+        csumcopy.accum r2, r3, 0x0
+        csum.result r10
+        crc16.result r11
+    """, {1: 0x3000, 2: 4, 3: 0x2000}, cpu=cpu)
+    eq(cpu.muram.read(0x3000, 6), src[:5] + b"\0", "range 4: five bytes copied")
+    eq((c.r[10], c.r[11]), (_sum16(src[:6]), _crc16(src[:5])), "sum over six bytes, CRC over five")
+    _, c, _, _ = run("""
+        csum.init
+        crc16.init
+        unit.arg1 r1, r1
+        csum.setup {descending}
+        csumcopy.accum r2, r3, 0x0
+        csum.result r10
+        crc16.result r11
+    """, {1: 0x3107, 2: 3, 3: 0x2007}, cpu=cpu)
+    eq(cpu.muram.read(0x3103, 6), b"\0" + src[4:8] + b"\0", "dst[-k] = src[-k] for k = 0..3")
+    walk = src[7::-1][:4]
+    eq((c.r[10], c.r[11]), (_sum16(walk), _crc16(walk)), "both sums take the bytes in walk order")
+    _, c, _, _ = run("""
+        csum.init
+        crc16.init
+        unit.arg1 r1, r1
+        csum.setup
+        csumcopy.accum.fixed 0x3, r3, 0x10
+        csum.result r10
+        crc16.result r11
+        csum.setup
+        csumcopy.accum.fixed 0x0, r3, 0x0
+        crc16.result r12
+    """, {1: 0x3200, 3: 0x2000}, cpu=cpu)
+    eq(cpu.muram.read(0x3201, 7), src[0x11:0x18], "selector 3: eight bytes (the first rewritten by selector 0)")
+    eq((c.r[10], c.r[11]), (_sum16(src[0x10:0x18]), _crc16(src[0x10:0x18])), "selector 3 sums")
+    eq(c.r[12], _crc16(src[:1], c.r[11]), "selector 0: CRC over one byte")
+    eq(cpu.muram.read(0x3200, 1), src[:1], "...and one byte copied (ASSUMED: the CRC length)")
+    cpu = Cpu()
+    cpu.muram.write(0x2000, src)
+    run("csum.setup\ncsumcopy.accum r2, r3, 0x0", {2: 3, 3: 0x2000}, cpu=cpu)
+    eq((cpu.muram.read(0, 4), len(cpu.warnings)), (bytes(4), 1), "no unit.arg1: no copy, a warning")
+    run("unit.arg1 r1, r1", {1: 0x3000}, cpu=cpu)
+    run("csum.setup\ncsumcopy.accum r2, r3, 0x0", {2: 3, 3: 0x2000}, cpu=cpu)
+    eq((cpu.muram.read(0x3000, 4), len(cpu.warnings)), (src[:4], 2), "a latch of an earlier stage copies, noted")
+
+
 @test
 def checksum_and_crc():
     header = bytes.fromhex("4500003c1c4640004006" + "0000" + "ac100a63ac100a0c")
@@ -1007,23 +1221,239 @@ def checksum_and_crc():
         for _ in range(8):
             crc = (crc >> 1) ^ 0x8408 if crc & 1 else crc >> 1
     eq(c.r[6], crc, "reflected CRC-16/CCITT, no final XOR")
-    eq(c.r[7], c.r[5], "a contribution without csum.setup adds nothing")
-    eq(len(cpu.warnings), 1)
-    total = (c.r[5] + 0xAC10) % 0xFFFF or 0xFFFF
+    # Without csum.setup, hardware uses LE 32-bit word byte order (addr ^ 3; board 2026-12-12).
+    le_bytes = bytes(cpu.muram.read((0x3001 + k) ^ 3, 1)[0] for k in range(20))
+    eq(c.r[7], (c.r[5] + _sum16(le_bytes)) % 0xFFFF or 0xFFFF, "contribution without csum.setup uses addr^3 byte order")
+    total = (c.r[7] + 0xAC10) % 0xFFFF or 0xFFFF
     eq(c.r[8], total, "range 0 adds one whole word through the r28 window")
     cpu.muram.write(0x3100, b"123456789")
     c = run("crc16.init\ncsum.setup\ncsum.accum r12, r10, 0x0\ncrc16.result r6", {10: 0x3100, 12: 8}, cpu=cpu)[1]
     eq(c.r[6], 0x2189, "CRC consumes range + 1 bytes (CRC-16/KERMIT check value)")
+    # Through an ordinary register the address is the low 24 bits (NXP v106 sums an IPv6 header through r28 | 8
+    # with r28's top byte 0x08 left in place; board 2026-11-23, the reassembled frame came out right).
+    c = run("csum.init\ncsum.setup\ncsum.accum r12, r10, 0x0\ncsum.result r5", {10: 0x08003001, 12: 19}, cpu=cpu)[1]
+    eq(c.r[5], 0xFFFF ^ 0xB1E6, "a top byte in the address register is not an address bit")
     c2 = run("csum.result r5", cpu=cpu, ctl=1)[1]
     eq(c2.r[5], 0, "the running sum is controller-local")
 
 
 # ---------------------------------------------------------------- diagnostics
 @test
+def frame_window_byte_select():
+    """bfins32 rB, rA, 0/8/16/24, 24, 0 (0xFB000000, formerly framewin.fb) replaces the low byte of
+    its target with byte [3,0,1,2][selector] of the source (source 0x0004080c moved r28 to
+    buffer + 0x0c/0x00/0x04/0x08); ALU writes to r28 move the window by its low 24 bits."""
+    cpu = Cpu()
+    cpu.muram.write(0x4500, bytes(range(0x20)))
+    task = Task(4, 0x10)
+    task.windows[28] = Window(cpu.muram, 0x4500)
+    _, c, _, _ = run("""
+        lihi16 r20, 0x0004
+        ori16 r20, 0x080c
+        bfins32 r28, r20, 0x0, 24, 0
+        memw.read.s0 0x1, r28, 0x0
+        bfins32 r28, r20, 0x8, 24, 0
+        memw.read.s0 0x2, r28, 0x0
+        bfins32 r28, r20, 0x10, 24, 0
+        memw.read.s0 0x3, r28, 0x0
+        bfins32 r28, r20, 0x18, 24, 0
+        memw.read.s0 0x4, r28, 0x0
+        frame.base r5
+        li16 r11, 0x1234
+        bfins32 r11, r20, 0x0, 24, 0
+        orhi16 r28, 0x0400
+        memw.read.s0 0x6, r28, 0x4
+        frame.base r7
+        andnhi16 r28, 0xff00
+        addi16 r28, 0x1
+        memh.read.s0 0x8, r28, 0x1
+    """, cpu=cpu, task=task)
+    word = lambda at: int.from_bytes(bytes(range(at, at + 4)), "big")
+    eq([c.r[n] for n in (1, 2, 3, 4)], [word(0x0c), word(0x00), word(0x04), word(0x08)], "selectors 0..3")
+    eq((c.r[5], c.r[11]), (0x4508, 0x120c), "frame.base follows; an ordinary register gets the byte")
+    eq((c.r[6], c.r[7]), (word(0x0c), 0x04004508), "the top byte (Rx margin) does not move the window")
+    # the window was moved by the program; with MA clear, alignment is on the physical address (board 2026-12-11)
+    eq((c.r[8], task.windows[28].scalar), (0x0a0b, 0x4509), "word/half alignment applies to base + disp")
+    # With base % 8 == 2 (as after parser), MA set is byte-exact and MA clear aligns down the physical address
+    task_ma = Task(tnum=1, port_id=0x10)
+    task_ma.fca = 0x803C0000
+    task_ma.windows[28] = Window(cpu.muram, 0x452A, scalar=0x452A)
+    _, c, _, _ = run("li16 r1, 0xa1a2\nmemh.write.s0 0x1, r28, 0x1\nmemh.read.s0 0x8, r28, 0x1\n",
+                     cpu=cpu, task=task_ma, org=ORG + 0x40)
+    eq((c.r[8], cpu.muram.read(0x452B, 2)), (0xA1A2, bytes((0xA1, 0xA2))), "r28 with MA set is byte-exact")
+    task_no_ma = Task(tnum=2, port_id=0x10)
+    task_no_ma.fca = 0x80340000
+    task_no_ma.windows[28] = Window(cpu.muram, 0x452A, scalar=0x452A)
+    cpu.muram.write(0x4528, bytes(8))
+    run("lihi16 r1, 0xb1b2\nori16 r1, 0xb3b4\nmemw.write.s0 0x1, r28, 0x0\n",
+        cpu=cpu, task=task_no_ma, org=ORG + 0x60)
+    eq(cpu.muram.read(0x4528, 4), bytes((0xB1, 0xB2, 0xB3, 0xB4)), "r28 with MA clear aligns down physical address")
+
+
+def _lookup_program(body):
+    """Run `body`, then a 2e5f transfer; r10 = r0 just before it, r12 = r0 at its target, r13 = status."""
+    return body + """
+        or32 r10, r31, r0
+        xfer14.2e5f.comp published
+        fill.ff
+    published:
+        or32 r12, r31, r0
+        keycmp.status r13
+    """
+
+
+@test
+def classifier_lookup():
+    """match.set_adbase + ccmatch.lookup / keycmp.run select an entry of a matching table (RM 5.12.5.1);
+    the 2e5f transfer publishes base + 16 * entry in r0; keycmp.status reads the entry."""
+    cpu = Cpu()
+    keys = [bytes([0x5a, 0xd7, 0x10, 0x21, 0x32, 0x43 + k, 0x54, 0x65 + k]) for k in range(4)]
+    cpu.muram.write(0x2020, b"".join(keys))
+    table, adbase = 4 << 24 | 0x2020, 0x40000000 | 0x2070
+
+    def lookup(shape, source, regs, gmask=None, cpu=cpu):
+        setup = "" if gmask is None else "match.set_gmask r6, r6\n"
+        task = Task(4, 0x10)
+        _, c, _, _ = run(_lookup_program(setup + f"""
+            match.set_adbase r24, r24
+            ccmatch.lookup {shape:#x}, {source:#x}
+        """), {24: adbase, 25: table, 0: 0x2000, 6: gmask or 0, **regs}, cpu=cpu, task=task)
+        return c.r[10], c.r[12], c.r[13]
+
+    hi, lo = int.from_bytes(keys[2][:4], "big"), int.from_bytes(keys[2][4:], "big")
+    eq(lookup(0x2E, 8, {8: hi, 9: lo}), (0, 0x2070 + 0x20, 2), "8-byte key r8:r9 matches entry 2 (r0: stage-start 0)")
+    eq(lookup(0x2E, 8, {8: hi, 9: lo ^ 0x100})[1:], (0x2070 + 0x40, 4), "no match: the mismatch entry")
+    # 6-byte key: 8-byte entries, the last two bytes are not compared.
+    eq(lookup(0x2A, 8, {8: hi, 9: lo ^ 0xFFFF})[1:], (0x2070 + 0x20, 2), "6 bytes of r8:r9")
+    # 1-byte key from r4 (shape 0x30): the most significant byte against 1-byte entries.
+    cpu.muram.write(0x2020, bytes([0x11, 0x45, 0x22, 0x33]))
+    eq(lookup(0x30, 4, {4: 0x45123456, 5: 0xFF000000})[1:], (0x2070 + 0x10, 1), "1 byte of r4, r5's top byte 0xff")
+    eq(lookup(0x30, 4, {4: 0x45123456, 5: 0x00FFFFFF})[1:], (0x2070, 0),
+       "r5's top byte 0 masks the whole key: entry 0 (board match_r4_mask)")
+    eq(lookup(0x30, 4, {4: 0x22ABCDEF, 5: 0x45000000})[1:], (0x2070 + 0x20, 2),
+       "key 0x22 under mask 0x45 skips 0x11 (0x01) and 0x45 (0x45), matches 0x22 (0x00) (board)")
+    eq(lookup(0x30, 4, {4: 0x45123456, 5: 0xFF000000}, gmask=0x01000000)[1:], (0x2070, 0),
+       "GMASK masks the r4 form as well (board)")
+    for shape, source in ((0x34, 3), (0x28, 6)):
+        try:
+            lookup(shape, source, {source: 0x45123456})
+        except Exception as error:        # noqa: BLE001 - the emulator's refusal
+            eq("1-byte" in str(error), True, f"the 1-byte r{source} form is refused: {error}")
+        else:
+            raise AssertionError(f"the 1-byte r{source} form should be refused (board: not a 1-byte compare)")
+    eq(lookup(0x20, 8, {8: 0x33FFFFFF})[1:], (0x2070 + 0x30, 3), "1 byte of r8")
+    # 4-byte key with GMASK: the mask is used by one lookup only (ASSUMED).
+    cpu.muram.write(0x2020, bytes.fromhex("0a000001 c0a80101 0a000002 0a0000ff"))
+    eq(lookup(0x26, 8, {8: 0xC0A8FFFF}, gmask=0xFFFF0000)[1:], (0x2070 + 0x10, 1), "GMASK 0xffff0000")
+    eq(lookup(0x26, 8, {8: 0xC0A8FFFF})[1:], (0x2070 + 0x40, 4), "the next lookup is unmasked")
+    # Local masks (LM): each entry is followed by its own mask.
+    cpu.muram.write(0x2020, bytes.fromhex("c0a80000 ffff0000 0a000000 ff000000"))
+    _, c, _, _ = run(_lookup_program("match.set_adbase r24, r24\nccmatch.lookup 0x26, 0x8"),
+                     {24: adbase, 25: 2 << 24 | 0x800000 | 0x2020, 8: 0x0A123456}, cpu=cpu)
+    eq((c.r[12], c.r[13]), (0x2070 + 0x10, 1), "LM: 0a.x.x.x matches the second entry's mask")
+    # A 16-byte span key (shape 0): r8 = 15 << 24 | MURAM address.
+    span = bytes(range(0x30, 0x40))
+    cpu.muram.write(0x2200, span)
+    cpu.muram.write(0x2020, bytes(16) + span)
+    eq(lookup(0x0, 8, {8: 15 << 24 | 0x2200})[1:], (0x2070 + 0x10, 1), "16-byte span")
+
+
+@test
+def key_compare_and_publication():
+    """keycmp.run left, right is the lookup over a one-entry table: equal publishes the base, a
+    mismatch base + 0x10 (board: bases 0, 1, 0xe420); GMASK masks the first four key bytes."""
+    cpu = Cpu()
+    key = bytes(range(0x80, 0x88))
+    cpu.muram.write(0x2400, key)
+
+    def compare(other, base=0, gmask=None):
+        cpu.muram.write(0x2500, other)
+        setup = "" if gmask is None else "match.set_gmask r6, r6\n"
+        _, c, _, _ = run(_lookup_program(setup + "match.set_adbase r2, r2\nkeycmp.run r16, r18"),
+                         {2: base, 6: gmask or 0, 16: 7 << 24 | 0x2400, 18: 1 << 24 | 0x2500}, cpu=cpu)
+        return c.r[12], c.r[13]
+
+    eq(compare(key), (0, 0), "equal")
+    eq(compare(key[:7] + b"\0", 0xE420), (0xE430, 1), "a difference in the last byte")
+    eq(compare(key + b"\x00", 1), (1, 0), "bytes beyond the length are not compared")
+    eq(compare(bytes([key[0] ^ 1]) + key[1:], gmask=1), (0, 0), "GMASK 1: byte 0 is masked")
+    eq(compare(key[:7] + bytes([key[7] ^ 1]), gmask=1), (0x10, 1), "GMASK 1: byte 7 is still compared")
+    # Board (classifier_match): a 2e5f with no new lookup republishes the last result, and the base
+    # is kept: a later lookup without set_adbase uses it.  Before any set_adbase: a plain transfer.
+    _, c, _, _ = run(_lookup_program("li16 r0, 0x77"), cpu=cpu)
+    eq(c.r[12], 0x10, "no new lookup: the last result again")
+    eq(compare(key[:7] + b"\0", 0xE420), (0xE430, 1), "base 0xe420, mismatch")
+    _, c, _, _ = run(_lookup_program("keycmp.run r16, r18"), {16: 7 << 24 | 0x2400, 18: 1 << 24 | 0x2500}, cpu=cpu)
+    eq(c.r[12], 0xE430, "no set_adbase: the earlier base")
+    _, c, _, _ = run(_lookup_program("li16 r0, 0x77"))
+    eq(c.r[12], 0x0, "no set_adbase since reset: publishes match_base=0 (board 2026-12-12)")
+    raises(Unimplemented, lambda: run(_lookup_program("ccmatch.lookup 0x26, 0x8"), {8: 0x12345678, 25: 1 << 24 | 0x2500}))
+    # keycmp.run read back with keycmp.status needs no base (board 2026-11-23: NXP v106's IP reassembly after a SoC
+    # reset; FHW-270's reset-clean stall is not reproduced by it and not modelled).
+    fresh = Cpu()
+    fresh.muram.write(0x2400, key)
+    fresh.muram.write(0x2500, key[:7] + b"\0")
+    c = run("keycmp.run r16, r18\nkeycmp.status r11", {16: 7 << 24 | 0x2400, 18: 1 << 24 | 0x2500}, cpu=fresh)[1]
+    eq(c.r[11], 1, "no set_adbase since reset: keycmp.status still reports the mismatch")
+
+
+@test
+def unit4_f17_marker():
+    """unit4.f17.submit1 installs bit 0 with a pending marker in bit 31; task.boundary clears only the
+    marker (fman-task-and-unit-state.md)."""
+    cpu = Cpu()
+    cpu.assemble("unit4.f17.read32 r3\ntask.handoff\n", org=0x200)
+    cpu, c, task, event = run("""
+        unit4.f17.read32 r1
+        li16 r5, 0x3
+        unit4.f17.submit1 r5, r5
+        unit4.f17.read32 r2
+        li16 r6, 0x200
+        task.boundary preserve, r6
+    """, cpu=cpu, end=None)
+    eq((event.kind, c.r[1], c.r[2]), (BOUNDARY, 0, 0x80000001), "fresh read is 0 (board 2026-12-11), then marker | bit 0")
+    cpu.run_stage(1, task)
+    eq(cpu.controllers[1].r[3], 1, "after task.boundary: the payload without the marker")
+
+
+@test
+def memd_read_r31_and_tagged_muram_coords():
+    """memd.read.s0 into r31 discards both words (does not overwrite r0); dma.status and
+    csumcopy.accum mask ordinary MURAM coordinates to 24 bits."""
+    cpu = Cpu(dma_immediate=True)
+    ram = cpu.external.add_ram(0x80000000, 0x100)
+    ram.write(0, bytes(range(64)))
+    cpu.muram.write(0x2000, bytes(range(1, 17)))
+    _, c, _, _ = run("""
+        lihi16 r0, 0x1234
+        ori16 r0, 0x5678
+        li16 r2, 0x2000
+        memd.read.s0 0x1f, r2, 0x0
+        li16 r6, 0x0
+        lihi16 r7, 0x8000
+        lihi16 r8, 0xc000
+        ori16 r8, 0x2100
+        dma.count 0x40
+        dma.status r6, r8, 0x4
+        lihi16 r9, 0xc000
+        ori16 r9, 0x2200
+        unit.arg1 r9, r9
+        csum.init
+        crc16.init
+        csum.setup
+        li16 r10, 0xf
+        csumcopy.accum r10, r2, 0x0
+    """, cpu=cpu)
+    eq(c.r[0], 0x12345678, "memd.read.s0 into r31 does not clobber r0")
+    eq(cpu.muram.r32(0x2104), 0x20000000, "dma.status masks MURAM base to 24 bits")
+    eq(cpu.muram.read(0x2200, 16), bytes(range(1, 17)), "csumcopy.accum masks unit.arg1 to 24 bits")
+
+
+@test
 def unimplemented_is_loud():
-    for word, mnemonic in ((0x7800F900, "tnum.alloc"), (0x777FF802, "unit0.startup2"), (0x5D0A4008, "dma.status"),
-                           (0x4DC8C800, "ccmatch.lookup"), (0x30000000, "noeffect.30"), (0xFB120000, None),
-                           (0xC3000010, "pcrel24.c3"), (0x7800F901, "task.order.read")):
+    for word, mnemonic in ((0x7800F900, "tnum.alloc"), (0x777FF802, "unit0.startup2"),
+                           (0x4DC8C800, "ccmatch.lookup"), (0x30000000, "noeffect.30"), (0x5C000000, None),
+                           (0xC3000010, "pcrel24.c3"), (0x7C00F907, "frame.icad_spid.read")):
         cpu = Cpu()
         cpu.load(ORG, [word])
         error = raises(Unimplemented, lambda: cpu.run_stage(0, Task(1), entry=ORG))

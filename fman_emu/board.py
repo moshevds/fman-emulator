@@ -1,16 +1,17 @@
-"""Behavioural models of the board devices around the FMan on a Mono Gateway DK (LS1046A).
+"""Behavioural models of the board devices around the FMan on an LS1046A board.
 
-Modelled: the two I2C controllers with the SFP-cage and retimer multiplexers,
-SFP module EEPROMs (SFF-8472 A0h/A2h), the DS100DF410 retimer, the GPIO3 cage
-signals, the SerDes1 registers of the cage lanes, the mEMACs, their internal
-PCS MDIO blocks, and EMI2 with three GPY115C PHYs.
+Board-specific wiring (populated mEMACs, SFP cages, SerDes1 lanes, EMI2 PHY addresses,
+GPIO3 pins, boot defaults) comes from a `fman_emu.profiles.BoardProfile` passed to `Board`.
+Modelled device blocks: the two I2C controllers with SFP-cage and retimer multiplexers,
+SFP module EEPROMs (SFF-8472 A0h/A2h), the DS100DF410 retimer, GPIO3, SerDes1 cage lanes,
+the mEMACs, their internal PCS MDIO blocks, and EMI2 with GPY115C PHYs.
 
 Sources: the LS1046A reference manual (RM), the DPAA reference manual, the
 Linux drivers (i2c-imx.c, gpio-mpc8xxx.c, fsl_memac.c / fman_memac.c,
-xgmac_mdio.c) and the board's device tree, the device data sheets, and register
-values read on the board (marked "board").  Where these disagree the models
-follow the manual or the driver (listed at the end of this docstring); choices
-no source supports are marked ASSUMED.
+xgmac_mdio.c) and board device trees, the device data sheets, and register
+values read on the Mono Gateway DK board (marked "board").  Where these disagree
+the models follow the manual or the driver (listed at the end of this docstring);
+choices no source supports are marked ASSUMED.
 
 Every device has a mount-independent interface
 
@@ -22,17 +23,14 @@ does not support (width, alignment, unmapped offset) raise `BusError`;
 protocol misuse the model has no defined behaviour for raises
 `BoardModelError`.  Both derive from `EmuError`.
 
-`Board` builds the whole set:
+`Board` builds the whole set for a required profile:
 
-    board = Board()
+    board = Board("mono-gateway-dk")
     board.attach(cpu.external)       # CCSR devices + FMan blocks at 0x01a00000 + offset (controller DMA)
     board.attach_fman(cpu.local)     # optional: FMan blocks at their FMan offsets (unit 12 path)
     board.fman_read32(0xf3030)       # direct FMan-offset access; None if not a board block
 
-Ports are named by their hardware identity (board device tree):
-MAC2 (Rx PortID 0x09, EMI2 PHY address 2), MAC5 (0x0c, PHY 0), MAC6 (0x0d, PHY 1),
-MAC9 (0x10, left SFP+ cage 0, SerDes1 lane D), MAC10 (0x11, right cage 1, lane C).
-Methods that take a MAC accept its name ("MAC9") or its Rx PortID (0x10).
+Methods that take a MAC accept its name (e.g. "MAC9") or its Rx PortID (e.g. 0x10).
 
 Points where the model had to choose between sources, or assumes (ASSUMED)
 what no source gives:
@@ -59,6 +57,7 @@ what no source gives:
   256-byte stores; register pointer auto-increments (ASSUMED).
 """
 from .bus import BusError, EmuError
+from .profiles import get_profile
 
 M32 = 0xFFFFFFFF
 
@@ -69,19 +68,6 @@ SERDES1_BASE = 0x01EA0000
 SCFG_ALTCBAR = 0x01570158
 DCSR_RCWCR5 = 0x20140110
 EMI2 = 0xFD000
-
-MACS = {"MAC2": 0xE2000, "MAC5": 0xE8000, "MAC6": 0xEA000, "MAC9": 0xF0000, "MAC10": 0xF2000}
-RX_PORT_IDS = {"MAC2": 0x09, "MAC5": 0x0C, "MAC6": 0x0D, "MAC9": 0x10, "MAC10": 0x11}   # MAC -> Rx PortID
-CAGE_MACS = ("MAC9", "MAC10")                              # cage 0 = left, 1 = right
-CAGE_LANES = (3, 2)                                        # SerDes1 register block: lane D, lane C
-PHY_ADDRESS = {"MAC5": 0, "MAC6": 1, "MAC2": 2}            # GPY115C on EMI2
-
-# GPIO3 cage signals (pin n = bit 1 << (31 - n))
-TX_GATE = (0x00020000, 0x00040000)                         # 1 = transmitter enabled
-MOD_ABS = (0x00080000, 0x00200000)                         # 1 = absent
-RX_LOS = (0x00100000, 0x00400000)                          # 1 = loss of signal
-GPDIR_BOOT, GPDAT_BOOT = 0x2207E4A0, 0xB18009E0   # as U-Boot leaves them
-GPDIR_RESET = 0x00000000                           # as EDK2 leaves it (board): every pin an input
 
 
 class BoardModelError(EmuError):
@@ -295,8 +281,6 @@ class I2cController:
                 raise BoardModelError(f"{self.name}: IBCR {value:#04x} clears MDIS and sets MSSL in one write")
         if value & self.MSSL and not old & self.MSSL and self.ibfd == 0:
             raise BoardModelError(f"{self.name}: START with IBFD = 0 (reset value): no divider was set, nothing would complete")
-            self.ibcr = new
-            return
         if value & self.MDIS:                              # module reset; slaves just see the end
             if self.ibb:
                 self.bus.stop()
@@ -476,7 +460,7 @@ class Gpio(WordDevice):
     pin levels for input pins."""
     name, span = "GPIO3", 0x1C
 
-    def __init__(self, gpdir=GPDIR_BOOT, gpdat=GPDAT_BOOT):
+    def __init__(self, gpdir=0, gpdat=0):
         self.regs = {0x00: gpdir, 0x04: 0, 0x08: gpdat, 0x0C: 0, 0x10: 0, 0x14: 0, 0x18: 0}
         self.pins = gpdat                                  # externally driven levels
 
@@ -519,8 +503,6 @@ class Gpio(WordDevice):
 GCR0_RRST_B, GCR0_TRST_B, GCR0_RX_PD, GCR0_TX_PD = 0x00400000, 0x00200000, 0x00100000, 0x00080000
 GCR0_PROTS, PROTS_SGMII, PROTS_XFI = 0x00000F80, 0x00000080, 0x00000500
 PCCR8, PCCRB, PLL2_CR0 = 0x220, 0x22C, 0x024
-PCCR8_ROUTE = ((0x00070000, 0x00010000), (0x00700000, 0x00100000))   # per cage: (mask, 1G value)
-PCCRB_ROUTE = ((0x07000000, 0x01000000), (0x70000000, 0x20000000))   # per cage: (mask, 10G value)
 
 
 def lane_regs(lane):
@@ -530,21 +512,17 @@ def lane_regs(lane):
 
 
 class Serdes1(WordDevice):
-    """SerDes1 registers of the two cage lanes (LS1046A RM, SerDes chapter): protocol
+    """SerDes1 registers of the profile's cage lanes (LS1046A RM, SerDes chapter): protocol
     configuration PCCR8/PCCRB, PLL2_CR0, per-lane GCR0/GCR1/RECR0/TECR0/TTLCR0 and
-    SGMII control.  Plain storage with the boot snapshot of SerDes protocol 0x1133.
-    Unlisted offsets raise BusError."""
+    SGMII control.  Unlisted offsets raise BusError."""
     name, span = "SerDes1", 0x10000
-    BOOT_LANE = {"GCR0": 0x33651500,                       # BOARD
-                 "GCR1": 0x00000022, "RECR0": 0x10000400, "TECR0": 0x10233007,   # ASSUMED: 10G profile values
-                 "TTLCR0": 0x00000400,                     # BOARD-HOST: 1G readback 0x39000400 minus FLT_SEL
-                 "SGMII_CR0": 0x40000000, "SGMII_CR1": 0x00000000}               # ASSUMED: SGMII powered down
 
-    def __init__(self):
-        self.regs = {PCCR8: 0x11000000, PCCRB: 0x21000000, PLL2_CR0: 0x20860008}
-        for lane in CAGE_LANES:
+    def __init__(self, profile):
+        self.profile = get_profile(profile)
+        self.regs = dict(self.profile.serdes_regs)
+        for lane in self.profile.cage_lanes:
             for name, offset in lane_regs(lane).items():
-                self.regs[offset] = self.BOOT_LANE[name]
+                self.regs[offset] = self.profile.serdes_boot_lane[name]
 
     def read32(self, offset):
         if offset not in self.regs:
@@ -557,12 +535,12 @@ class Serdes1(WordDevice):
         self.regs[offset] = value
 
     def lane(self, cage, name):
-        return self.regs[lane_regs(CAGE_LANES[cage])[name]]
+        return self.regs[lane_regs(self.profile.cage_lanes[cage])[name]]
 
     def lane_mode(self, cage):
         gcr0 = self.lane(cage, "GCR0")
-        smask, sval = PCCR8_ROUTE[cage]
-        xmask, xval = PCCRB_ROUTE[cage]
+        smask, sval = self.profile.pccr8_route[cage]
+        xmask, xval = self.profile.pccrb_route[cage]
         sgmii, xfi = self.regs[PCCR8] & smask, self.regs[PCCRB] & xmask
         if gcr0 & GCR0_PROTS == PROTS_XFI and xfi == xval and sgmii == 0:
             return "10g"
@@ -581,15 +559,20 @@ class Serdes1(WordDevice):
 class Memac(WordDevice):
     """mEMAC register page (4 KiB).  COMMAND_CONFIG SW_RESET (0x1000) reads back set
     `swr_reads` times, then clears; everything else is plain storage."""
-    COMMAND_CONFIG, MAXFRM, TX_FIFO_SECTIONS, IF_MODE = 0x008, 0x014, 0x020, 0x300
+    COMMAND_CONFIG, MAXFRM, TX_FIFO_SECTIONS, HASHTABLE_CTRL, IF_MODE = 0x008, 0x014, 0x020, 0x02C, 0x300
     RX_EN, TX_EN, SW_RESET = 0x2, 0x1, 0x1000
 
     def __init__(self, name, ten_g, swr_reads=1):
-        self.name, self.swr_reads, self.swr_left = name, swr_reads, 0
-        self.regs = {self.COMMAND_CONFIG: 0x00000840, self.MAXFRM: 0x00000600,
-                     self.TX_FIFO_SECTIONS: 0x00400019 if ten_g else 0x00100020,   # ASSUMED (Linux values)
-                     self.IF_MODE: 0x00000000 if ten_g else 0x00000002}           # ASSUMED (Linux values)
+        self.name, self.ten_g, self.swr_reads, self.swr_left = name, ten_g, swr_reads, 0
         self.resets = 0
+        self.reset()
+
+    def reset(self):
+        self.swr_left = 0
+        self.mcast_hash = 0
+        self.regs = {self.COMMAND_CONFIG: 0x00000840, self.MAXFRM: 0x00000600,
+                     self.TX_FIFO_SECTIONS: 0x00400080,                            # board 2026-12-12 (both 10G & 1G)
+                     self.IF_MODE: 0x00001000 if self.ten_g else 0x00001002}       # board 2026-12-12 (both 10G & 1G)
 
     def read32(self, offset):
         value = self.regs.get(offset, 0)
@@ -607,7 +590,63 @@ class Memac(WordDevice):
             self.swr_left = self.swr_reads
             if not self.swr_left:
                 value &= ~self.SW_RESET
+        if offset == self.HASHTABLE_CTRL:
+            bit = 1 << (value & 0x3F)
+            self.mcast_hash = (self.mcast_hash | bit) if (value & 0x100) else (self.mcast_hash & ~bit)
         self.regs[offset] = value
+
+    def mcast_allows(self, frame):
+        """mEMAC 64-entry multicast hash table (HASHTABLE_CTRL 0x02C, board 2026-12-12):
+        bit i (0..5) of the 6-bit hash is the parity of DMAC byte i (fman_memac.c get_mac_addr_hash_code)."""
+        if len(frame) < 6:
+            return False
+        h = sum((b.bit_count() & 1) << i for i, b in enumerate(frame[:6]))
+        return bool(self.mcast_hash & (1 << h))
+
+    def _add64(self, offset, delta):
+        val = (self.regs.get(offset, 0) | (self.regs.get(offset + 4, 0) << 32)) + delta
+        self.regs[offset] = val & M32
+        self.regs[offset + 4] = (val >> 32) & M32
+
+    def count_rx(self, frame, oversized=False):
+        """Increment mEMAC Rx statistics counters for a received frame (board 2026-12-12)."""
+        wire_len = len(frame) + 4
+        self._add64(0x100, wire_len)                       # REOCT (all frames)
+        self._add64(0x160, 1)                              # RPKT (all frames)
+        if oversized:
+            self._add64(0x138, 1)                          # RERR
+            self._add64(0x1A8, 1)                          # ROVR
+        else:
+            self._add64(0x108, wire_len)                   # ROCT (good frames)
+            self._add64(0x120, 1)                          # RFRM (good frames)
+            if frame[:6] == b"\xff\xff\xff\xff\xff\xff":
+                self._add64(0x150, 1)                      # RBCA
+            elif frame and frame[0] & 1:
+                self._add64(0x148, 1)                      # RMCA
+            else:
+                self._add64(0x140, 1)                      # RUCA
+        bucket = (0x170 if wire_len <= 64 else 0x178 if wire_len <= 127 else 0x180 if wire_len <= 255
+                  else 0x188 if wire_len <= 511 else 0x190 if wire_len <= 1023
+                  else 0x198 if wire_len <= 1518 else 0x1A0)
+        self._add64(bucket, 1)
+
+    def count_tx(self, frame):
+        """Increment mEMAC Tx statistics counters (0x200..0x2A0) for a transmitted frame."""
+        wire_len = max(len(frame), 60) + 4
+        self._add64(0x200, wire_len)                       # TEOCT
+        self._add64(0x208, wire_len)                       # TOCT
+        self._add64(0x220, 1)                              # TFRM
+        self._add64(0x260, 1)                              # TPKT
+        if frame[:6] == b"\xff\xff\xff\xff\xff\xff":
+            self._add64(0x250, 1)                          # TBCA
+        elif frame and frame[0] & 1:
+            self._add64(0x248, 1)                          # TMCA
+        else:
+            self._add64(0x240, 1)                          # TUCA
+        bucket = (0x270 if wire_len <= 64 else 0x278 if wire_len <= 127 else 0x280 if wire_len <= 255
+                  else 0x288 if wire_len <= 511 else 0x290 if wire_len <= 1023
+                  else 0x298 if wire_len <= 1518 else 0x2A0)
+        self._add64(bucket, 1)
 
     @property
     def enabled(self):
@@ -642,6 +681,8 @@ class Gpy115c:
         self.link = LatchedLink()
         self.speed, self.duplex = 1000, 1
         self.mmd = {}
+        self.partner = 0x0C00                              # link partner's PAUSE (bit 10) and ASM_DIR (bit 11)
+        self.partner_an = True                             # the partner autonegotiates (else no register 5 page)
         self.reset()
 
     def reset(self):
@@ -665,7 +706,11 @@ class Gpy115c:
     def c22_read(self, reg):
         if reg == 0x01:
             latched = self.link.read("bmsr") and not self.powered_down
-            return 0x7949 | (0x0004 if latched else 0) | (0x0020 if self.partner_link else 0)
+            complete = self.partner_link and self.regs[0x00] & 0x1000
+            return 0x7949 | (0x0004 if latched else 0) | (0x0020 if complete else 0)
+        if reg == 0x05:                                    # link partner ability (base page), after autonegotiation
+            negotiated = self.partner_link and self.partner_an and self.regs[0x00] & 0x1000
+            return (0x4000 | 0x01E0 | 0x0001 | (self.partner & 0x0C00)) if negotiated else 0
         if reg == 0x18:
             return self.miistat()
         if reg == 0x0E:
@@ -675,7 +720,7 @@ class Gpy115c:
     def c22_write(self, reg, value):
         if reg == 0x00 and value & 0x8000:
             self.reset()                                   # BMCR reset self-clears
-        elif reg in (0x01, 0x02, 0x03, 0x18):
+        elif reg in (0x01, 0x02, 0x03, 0x05, 0x18):
             pass                                           # read-only
         elif reg == 0x0E:
             self._mmd_indirect(value)
@@ -696,11 +741,15 @@ class Gpy115c:
         else:
             self.c45_write(dev, address, value)
             result = None
-        if function == 2:                                  # post-increment
+        if function == 2 or (function == 3 and value is not None):   # post-increment (2: R/W, 3: write-only)
             self.regs[0x0E] = (address + 1) & 0xFFFF
         return result
 
     def c45_read(self, dev, reg):
+        if (dev, reg) == (1, 2):
+            return 0x67C9                                  # board 2026-12-12: IEEE C45 PMA/PMD PHY ID1
+        if (dev, reg) == (1, 3):
+            return 0xDF10                                  # board 2026-12-12: IEEE C45 PMA/PMD PHY ID2
         return self.mmd.get((dev, reg), 0)
 
     def c45_write(self, dev, reg, value):
@@ -727,7 +776,7 @@ class Pcs:
 
     def c45_read(self, dev, reg):
         if (dev, reg) == (3, 0x0001):
-            return 0x0004 if self.link.read("pcs_status1") else 0
+            return 0x0002 | (0x0004 if self.link.read("pcs_status1") else 0)   # board 2026-12-12: bit 1 LPA set
         if (dev, reg) == (3, 0x0020):
             return 0x1001 if self.link.up else 0
         return self.mmd.get((dev, reg), 0)
@@ -793,9 +842,10 @@ class MdioController(WordDevice):
                     result = dev.c45_read(devreg, self.addr)
                 else:
                     result = dev.c22_read(devreg)
+                read_addr = self.addr if c45 else None
                 if c45 and value & self.POST_INC:
                     self.addr = (self.addr + 1) & 0xFFFF
-                self.log.append(("c45" if c45 else "c22", "read", port, devreg, self.addr if c45 else None, result))
+                self.log.append(("c45" if c45 else "c22", "read", port, devreg, read_addr, result))
                 self._start(("read", result))
         elif offset == self.DATA:
             dev = self.devices.get(port)
@@ -822,12 +872,8 @@ class MdioController(WordDevice):
         self.busy, self.pending = False, None
         self.cfg |= self.CMP
         if kind == "read":
-            if result is None:
-                self.cfg |= self.RD_ER
-                self.data = 0xFFFF
-            else:
-                self.cfg &= ~self.RD_ER
-                self.data = result & 0xFFFF
+            self.cfg &= ~self.RD_ER                        # board 2026-12-12: absent PHY reads 0xFFFF without RD_ER
+            self.data = 0xFFFF if result is None else result & 0xFFFF
 
 
 # --------------------------------------------------------------------------- board
@@ -856,39 +902,44 @@ class _LocalView:
 
 
 class Board:
-    """All modelled board devices.  Cages start empty (MOD_ABS = 1);
-    insert both modules to get the boot GPDAT 0xb18009e0."""
+    """All modelled board devices for a required `BoardProfile` (or profile name).
+    Cages start empty (MOD_ABS = 1)."""
 
-    def __init__(self, *, clock=None, i2c_byte_ticks=0, mdio_busy_polls=1, emi2_cfg=0x00801448,
-                 sfp_mux_int=0x3, i2c_dma_granule=8, cold=False):
-        # cold: registers as EDK2 leaves them (board, 2026-11-15) instead of as U-Boot does:
+    def __init__(self, profile, *, clock=None, i2c_byte_ticks=0, mdio_busy_polls=1, emi2_cfg=None,
+                 sfp_mux_int=None, i2c_dma_granule=8, cold=False):
+        # cold: registers as cold-boot firmware leaves them instead of U-Boot:
         # no I2C divider, every GPIO3 pin an input, no MDIO clock divider on EMI2
+        p = self.profile = get_profile(profile)
         self.i2c_dma_granule = i2c_dma_granule
         self.i2c1_bus, self.i2c2_bus = I2cBus("I2C1"), I2cBus("I2C2")
-        self.sfp_mux = self.i2c2_bus.attach(0x70, Pca9545(sfp_mux_int))
-        self.retimer_mux = self.i2c1_bus.attach(0x70, Pca9545(0))
-        self.modules = [SfpModule(), SfpModule()]
+        mux_int = p.sfp_mux_int if sfp_mux_int is None else sfp_mux_int
+        self.sfp_mux = self.i2c2_bus.attach(0x70, Pca9545(mux_int)) if p.cage_macs else None
+        self.retimer_mux = self.i2c1_bus.attach(0x70, Pca9545(0)) if p.has_retimer else None
+        self.modules = [SfpModule() for _ in p.cage_macs]
         for cage, module in enumerate(self.modules):
             self.sfp_mux.channels[cage] += [(0x50, module.a0), (0x51, module.a2)]
-        self.retimer = Ds100df410()
-        self.retimer_mux.channels[0].append((0x18, self.retimer))
-        self.i2c1 = I2cController("I2C1", self.i2c1_bus, ibfd=0 if cold else 0x3E, clock=clock, byte_ticks=i2c_byte_ticks)
-        self.i2c2 = I2cController("I2C2", self.i2c2_bus, ibfd=0 if cold else 0x3E, clock=clock, byte_ticks=i2c_byte_ticks)
-        self.gpio = Gpio(gpdir=GPDIR_RESET if cold else GPDIR_BOOT)
-        self.serdes = Serdes1()
-        self.altcbar = Word("SCFG_ALTCBAR", 0)             # ASSUMED boot value
-        self.rcwcr5 = Word("DCSR_RCWCR5", 0x11335A06)
-        self.phys = {address: Gpy115c() for address in (0, 1, 2)}
-        self.emi2 = MdioController("EMI2", self.phys, external=True, cfg=0x00800008 if cold else emi2_cfg, busy_polls=mdio_busy_polls)
-        self.pcs = {name: Pcs() for name in MACS}
+        self.retimer = Ds100df410() if p.has_retimer else None
+        if self.retimer is not None:
+            self.retimer_mux.channels[0].append((0x18, self.retimer))
+        ibfd = 0 if cold else p.i2c_ibfd
+        self.i2c1 = I2cController("I2C1", self.i2c1_bus, ibfd=ibfd, clock=clock, byte_ticks=i2c_byte_ticks)
+        self.i2c2 = I2cController("I2C2", self.i2c2_bus, ibfd=ibfd, clock=clock, byte_ticks=i2c_byte_ticks)
+        self.gpio = Gpio(gpdir=p.gpdir_reset if cold else p.gpdir_boot, gpdat=p.gpdat_boot)
+        self.serdes = Serdes1(p)
+        self.altcbar = Word("SCFG_ALTCBAR", p.altcbar)
+        self.rcwcr5 = Word("DCSR_RCWCR5", p.rcwcr5)
+        self.phys = {address: Gpy115c() for address in p.phy_addresses.values()}
+        cfg = p.emi2_cfg_cold if cold else (p.emi2_cfg if emi2_cfg is None else emi2_cfg)
+        self.emi2 = MdioController("EMI2", self.phys, external=True, cfg=cfg, busy_polls=mdio_busy_polls)
+        self.pcs = {name: Pcs() for name in p.macs}
         self.pcs_mdio = {name: MdioController(f"{name} PCS MDIO", {0: self.pcs[name]}, external=False,
-                                              busy_polls=mdio_busy_polls) for name in MACS}
-        self.memacs = {name: Memac(name, name in CAGE_MACS) for name in MACS}
+                                              busy_polls=mdio_busy_polls) for name in p.macs}
+        self.memacs = {name: Memac(name, name in p.cage_macs) for name in p.macs}
         self.fman_blocks = {EMI2: self.emi2}
-        for name, base in MACS.items():
+        for name, base in p.macs.items():
             self.fman_blocks[base] = self.memacs[name]
             self.fman_blocks[base + 0x1000] = self.pcs_mdio[name]
-        for cage in (0, 1):
+        for cage in range(len(self.modules)):
             self._cage_pins(cage, present=False)
 
     # ---- mounting
@@ -939,8 +990,8 @@ class Board:
 
     # ---- test-facing controls
     def _cage_pins(self, cage, present):
-        self.gpio.drive(MOD_ABS[cage], not present)
-        self.gpio.drive(RX_LOS[cage], not present)
+        self.gpio.drive(self.profile.mod_abs[cage], not present)
+        self.gpio.drive(self.profile.rx_los[cage], not present)
 
     def insert_module(self, cage, a0, a2=None, ready=True):
         module = self.modules[cage]
@@ -957,33 +1008,42 @@ class Board:
     def remove_module(self, cage):
         self.modules[cage].inserted = self.modules[cage].ready = False
         self._cage_pins(cage, present=False)
-        self.set_pcs_link(CAGE_MACS[cage], False)
+        self.set_pcs_link(self.profile.cage_macs[cage], False)
 
     def set_los(self, cage, los):
-        self.gpio.drive(RX_LOS[cage], los)
+        self.gpio.drive(self.profile.rx_los[cage], los)
 
     def tx_enabled(self, cage):
-        return bool(self.gpio.output(TX_GATE[cage]))
+        return bool(self.gpio.output(self.profile.tx_gate[cage]))
 
-    @staticmethod
-    def mac_name(mac):
-        """A MAC name ("MAC9") or its Rx PortID (0x10) -> the MAC name."""
+    def cage_leds(self, cage):
+        """(link, activity) of a cage's two LEDs: True lit, False dark, None while the pin is
+        an input (active high)."""
+        link, activity = self.profile.cage_led_pins[cage]
+        return self.gpio.output(link), self.gpio.output(activity)
+
+    def mac_name(self, mac):
+        """A MAC name (e.g. 'MAC9') or its Rx PortID (e.g. 0x10) -> the MAC name."""
         if isinstance(mac, int):
-            for name, port_id in RX_PORT_IDS.items():
+            for name, port_id in self.profile.rx_port_ids.items():
                 if port_id == mac:
                     return name
-            raise ValueError(f"no MAC with Rx PortID {mac:#x} on this board")
-        if mac not in MACS:
-            raise ValueError(f"unknown MAC {mac!r}")
+            raise ValueError(f"no MAC with Rx PortID {mac:#x} in profile {self.profile.name!r}")
+        if mac not in self.profile.macs:
+            raise ValueError(f"unknown MAC {mac!r} in profile {self.profile.name!r}")
         return mac
 
     def phy_powered(self, index):
-        return not self.phys[PHY_ADDRESS[index] if isinstance(index, str) else index].powered_down
+        return not self.phys[self.profile.phy_addresses[index] if isinstance(index, str) else index].powered_down
 
-    def set_phy_link(self, index, up, speed=1000, duplex=1):
-        """index = EMI2 PHY address 0..2, or a MAC name ('MAC5' -> 0, 'MAC6' -> 1, 'MAC2' -> 2)."""
-        phy = self.phys[PHY_ADDRESS[index] if isinstance(index, str) else index]
+    def set_phy_link(self, index, up, speed=1000, duplex=1, pause=True, asym=True, autoneg=True):
+        """index = EMI2 PHY address, or a MAC name mapped in the profile's phy_addresses.
+        pause/asym: what the link partner advertises (PAUSE, ASM_DIR); autoneg False: a
+        partner without autonegotiation (forced; the PHY sees no ability page)."""
+        phy = self.phys[self.profile.phy_addresses[index] if isinstance(index, str) else index]
         phy.speed, phy.duplex = speed, duplex
+        phy.partner = (0x0400 if pause else 0) | (0x0800 if asym else 0)
+        phy.partner_an = autoneg
         phy.link.set(up)
 
     def set_pcs_link(self, mac, up):

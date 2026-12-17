@@ -5,10 +5,34 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fman-emu"
 version = "0.1.0"
-description = "Instruction-level emulator of the LS1046A FMan controller RISC, with behavioural models of the FMan ports and of board devices"
+description = "Instruction-level emulator of the NXP LS1046A FMan controller RISC, with behavioural models of the FMan blocks, BMan, SoC, and pluggable board profiles"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=5.1"]
+keywords = [
+    "fman",
+    "dpaa",
+    "ls1046a",
+    "nxp",
+    "quicc-engine",
+    "emulator",
+    "microcode",
+    "networking",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Emulators",
+    "Topic :: Software Development :: Embedded Systems",
+]
+
+[project.scripts]
+qe-asm = "fman_emu._vendor.qe_asm:main"
 
 [tool.setuptools]
 packages = ["fman_emu", "fman_emu._vendor", "fman_emu._vendor.qeisa"]

@@ -6,7 +6,7 @@ evidence:
   FHW-360: ''
   FHW-365: ''
 families:
-- mnemonic: clz4.low16
+- mnemonic: clz128.low16
   base_value: 0xdb00000d
   expression: ''
   publish_expression: ''
@@ -29,7 +29,7 @@ families:
     - 280
     - clz4.low16.publish.db60000d?
     - FHW-365
-- mnemonic: clz4
+- mnemonic: clz128
   base_value: 0xdb00003d
   expression: ''
   publish_expression: ''
@@ -52,7 +52,7 @@ families:
     - 265
     - clz4.db603d?
     - FHW-357
-- mnemonic: clznot4
+- mnemonic: clznot128
   base_value: 0xdf00003d
   expression: ''
   publish_expression: ''

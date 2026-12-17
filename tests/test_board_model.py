@@ -11,7 +11,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fman_emu.bus import BusError, EmuError, ExternalBus, LocalBus, Memory
 from fman_emu.board import (Board, BoardModelError, I2C1_BASE, I2C2_BASE, GPIO3_BASE, SERDES1_BASE, FMAN_CCSR,
-                       SCFG_ALTCBAR, DCSR_RCWCR5, EMI2, MACS, RX_PORT_IDS)
+                        SCFG_ALTCBAR, DCSR_RCWCR5, EMI2)
+from fman_emu.profiles import MONO_GATEWAY_DK, BoardProfile, get_profile, list_profiles
+
+MACS, RX_PORT_IDS = MONO_GATEWAY_DK.macs, MONO_GATEWAY_DK.rx_port_ids
 
 IBAD, IBFD, IBCR, IBSR, IBDR = range(5)
 GPDAT = GPIO3_BASE + 8
@@ -146,7 +149,7 @@ def a0_image(part):
 
 
 def setup(**kw):
-    board = Board(**kw)
+    board = Board("mono-gateway-dk", **kw)
     bus = ExternalBus()
     bus.add_ram(0x80000000, 0x1000, "DDR")
     board.attach(bus)
@@ -452,8 +455,8 @@ def test_phys_on_emi2():
     m = Mdio(d, EMI2)
     for p in (0, 1, 2):
         eq((m.c22_read(p, 2), m.c22_read(p, 3)), (0x67C9, 0xDF10), f"PHY {p} ID")
-    eq(m.c22_read(5, 2), None, "RD_ER at an empty address")
-    eq(m.c22_read(0, 2), 0x67C9, "RD_ER cleared by the next good read")
+    eq(m.c22_read(5, 2), 0xFFFF, "empty address reads 0xFFFF without RD_ER (board 2026-12-12)")
+    eq(m.c22_read(0, 2), 0x67C9, "next good read")
     board.set_phy_link("MAC5", True, speed=1000, duplex=1)
     eq(m.c22_read(0, 0x18), 0x040A, "MIISTAT link/full/1000")
     eq(m.c22_read(0, 1) & 4, 4, "BMSR link")
@@ -469,6 +472,38 @@ def test_phys_on_emi2():
     m._mode(True); d.w32(m.b + 0x34, (2 << 5) | 0x1E); d.w32(m.b + 0x3C, 1); m.poll(); d.w32(m.b + 0x38, 0x2040); m.poll()
     eq(m.c45_read(2, 0x1E, 0x01), 0x2040, "MMD VEND1 0x01 write")
 
+
+def test_phy_partner_ability():
+    """BMSR autonegotiation complete and the link partner's base page (register 5): only with
+    link, autonegotiation enabled (BMCR bit 12) and a partner that autonegotiates."""
+    board, d = setup()
+    m = Mdio(d, EMI2)
+    eq((m.c22_read(0, 1) & 0x20, m.c22_read(0, 5)), (0, 0), "no link: not complete, no partner page")
+    board.set_phy_link(0, True)
+    eq(m.c22_read(0, 1) & 0x20, 0x20, "autonegotiation complete")
+    eq(m.c22_read(0, 5), 0x4000 | 0x01E0 | 0x0001 | 0x0C00, "ACK, 10/100 abilities, selector, PAUSE and ASM_DIR")
+    board.set_phy_link(0, True, pause=False, asym=True)
+    eq(m.c22_read(0, 5) & 0x0C00, 0x0800, "ASM_DIR only")
+    board.set_phy_link(0, True, pause=True, asym=False)
+    eq(m.c22_read(0, 5) & 0x0C00, 0x0400, "PAUSE only")
+    m.c22_write(0, 5, 0)
+    eq(m.c22_read(0, 5) & 0x0C00, 0x0400, "register 5 is read-only")
+    board.set_phy_link(0, True, autoneg=False)
+    eq(m.c22_read(0, 5), 0, "a forced partner gives no page")
+    board.set_phy_link(0, True)
+    m.c22_write(0, 0, 0x0040)                      # autonegotiation off, 1000 Mb/s
+    eq((m.c22_read(0, 1) & 0x20, m.c22_read(0, 5)), (0, 0), "autonegotiation off: not complete, no page")
+
+
+def test_cage_leds():
+    """GPIO3 pins 17/18 (left cage) and 15/16 (right cage) drive the cage LEDs, active high."""
+    board, d = setup()
+    eq((board.cage_leds(0), board.cage_leds(1)), ((False, False), (False, False)), "outputs at boot, dark")
+    d.rmw(GPDAT, 0x00004000, 0x00004000)
+    d.rmw(GPDAT, 0x00008000, 0x00008000)
+    eq((board.cage_leds(0), board.cage_leds(1)), ((True, False), (False, True)), "left link, right activity")
+    d.rmw(GPIO3_BASE, 0x00004000, 0)               # left link pin made an input
+    eq(board.cage_leds(0)[0], None, "an input pin drives no LED")
 
 def test_mdio_busy_and_strictness():
     board, d = setup(mdio_busy_polls=3)
@@ -502,11 +537,33 @@ def test_pcs_link_and_writes():
         m.c22_write(0, reg, value)
         eq(m.c22_read(0, reg), value, f"PCS reg {reg:#x}")
     eq(m.c22_read(0, 1) & 4, 4, "BMSR link via clause 22 (own latch, cleared by its first read)")
-    eq(m.c22_read(1, 1), None, "only port address 0 answers")
+    eq(m.c22_read(1, 1), 0xFFFF, "only port address 0 answers (board 2026-12-12: no RD_ER on absent address)")
     m1 = Mdio(d, MACS["MAC2"] + 0x1000)
     for reg, value in ((0x12, 0x0D40), (0x13, 0x0003), (0x14, 0x0001), (0x04, 0x4001)):
         m1.c22_write(0, reg, value)
     eq(board.pcs["MAC2"].regs[0x12], 0x0D40, "SGMII PCS storage")
+    # C45 POST_INC logs the address that was read (before increment)
+    board.pcs["MAC10"].c45_write(3, 0x0010, 0xBEEF)
+    board.pcs_mdio["MAC10"].log.clear()
+    base = FMAN_CCSR + MACS["MAC10"] + 0x1000
+    d.w32(base + 0x30, d.r32(base + 0x30) | 0x40)    # ENC45
+    d.w32(base + 0x34, 3)                            # port 0, dev 3
+    d.w32(base + 0x3C, 0x0010)                       # ADDR = 0x0010
+    Mdio(d, MACS["MAC10"] + 0x1000).poll()
+    d.w32(base + 0x34, 0x4003)                       # POST_INC read
+    Mdio(d, MACS["MAC10"] + 0x1000).poll()
+    eq(board.pcs_mdio["MAC10"].log[-1], ("c45", "read", 0, 3, 0x0010, 0xBEEF), "POST_INC logs pre-increment addr")
+    # GPY115C MMD indirect function 3: post-increment on write only
+    phy = board.phys[0]
+    phy.c22_write(0x0D, 0x001E)                      # fn 0 (address), dev 0x1E
+    phy.c22_write(0x0E, 0x0020)                      # MMD addr = 0x20
+    phy.c22_write(0x0D, 0xC01E)                      # fn 3 (post-inc on write only), dev 0x1E
+    phy.c22_write(0x0E, 0x1111)                      # writes 0x20, increments addr -> 0x21
+    phy.c22_write(0x0E, 0x2222)                      # writes 0x21, increments addr -> 0x22
+    eq((phy.c45_read(0x1E, 0x20), phy.c45_read(0x1E, 0x21), phy.regs[0x0E]), (0x1111, 0x2222, 0x22),
+       "MMD fn 3 post-increments on write")
+    phy.c22_read(0x0E)
+    eq(phy.regs[0x0E], 0x22, "MMD fn 3 does not post-increment on read")
 
 
 # ---------------------------------------------------------------- mEMAC
@@ -537,13 +594,34 @@ def test_memac():
 
 def test_fman_local_path():
     from fman_emu.hw import Fman
-    fman = Fman()
-    board = Board().attach(fman.cpu.external).attach_fman(fman.cpu.local)
+    fman = Fman(profile="mono-gateway-dk")
+    board = Board("mono-gateway-dk").attach(fman.cpu.external).attach_fman(fman.cpu.local)
     eq(fman.cpu.local.read32(0xF3030), 0x00001448, "MDIO CFG via unit 12 path")
     fman.cpu.local.write32(0xF2008, 0x00020953)
     eq(board.mac_enabled("MAC10"), True, "MAC10 via unit 12 path")
     eq(int.from_bytes(fman.cpu.external.dma_read(FMAN_CCSR + 0xF2008, 4), "big"), 0x00020953, "same register via DMA")
     eq(fman.ddr.r32(0), 0, "DDR mapping still works")
+
+
+def test_profile_is_required_and_custom_profile_works():
+    from dataclasses import replace
+    from fman_emu.hw import Fman
+    from fman_emu.soc import Ls1046a
+    from fman_emu.probe_runner import EmuBoard
+    eq(list_profiles(), ["mono-gateway-dk"], "only mono-gateway-dk ships in-repo")
+    raises(TypeError, lambda: Board(), "Board requires a profile")
+    raises(TypeError, lambda: Board(None), "Board rejects None profile")
+    raises(ValueError, lambda: Board("no-such-board"), "Board rejects unknown profile")
+    raises(TypeError, lambda: Fman(), "Fman requires profile or ports")
+    raises(TypeError, lambda: Ls1046a(), "Ls1046a requires a profile")
+    raises(TypeError, lambda: EmuBoard(), "EmuBoard requires profile or soc")
+    custom = replace(MONO_GATEWAY_DK, name="custom-1g", macs={"MAC2": 0xE2000}, rx_port_ids={"MAC2": 0x09},
+                     cage_macs=(), cage_lanes=(), phy_addresses={"MAC2": 2}, has_retimer=False,
+                     lab_ports={"eth0": ("MAC2", 2, None)})
+    b = Board(custom)
+    eq((b.profile.name, b.retimer, b.sfp_mux, list(b.memacs)), ("custom-1g", None, None, ["MAC2"]), "custom profile")
+    soc = Ls1046a(custom)
+    eq(soc.wire_in("eth0", bytes(64)), False, "custom wire port reaches MAC2 (RX_EN clear)")
 
 
 def main():

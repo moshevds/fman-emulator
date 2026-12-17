@@ -57,15 +57,10 @@ def decode(word, pc):
         ins.m, ins.text = ".word", f".word 0x{word:08x}"
         return ins
     definition, operands = candidates[0]
-    ins.f = {field.name: value for field, value in zip(definition.operands, operands)}
-    for field, value in zip(definition.operands, operands):
-        if field.kind == "pc_relative":
-            ins.target = value
     d = s["disasm"]
     chosen = d._semantic_render_candidate(candidates, s["forms"])
     if chosen is not None:
         definition, operands, form = chosen
-        ins.f = {field.name: value for field, value in zip(definition.operands, operands)}
         mnemonic, shown, decorators = d.render_semantic_instruction(definition, operands, form, {})
         for item in decorators:
             name, _, value = item.partition("=")
@@ -74,6 +69,10 @@ def decode(word, pc):
         mnemonic = definition.mnemonic
         shown = [d._operand_text(field.kind, value) for field, value in zip(definition.operands, operands)]
         decorators = []
+    ins.f = {field.name: value for field, value in zip(definition.operands, operands)}
+    for field, value in zip(definition.operands, operands):
+        if field.kind == "pc_relative":
+            ins.target = value
     ins.m, ins.ops = mnemonic.rstrip("?"), shown
     ins.text = f"{mnemonic} {', '.join(shown)}".strip() + (" {" + ", ".join(decorators) + "}" if decorators else "")
     return ins
